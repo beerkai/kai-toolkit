@@ -1,7 +1,9 @@
 import AppKit
 import Foundation
 
-/// Kai Toolkit ikonu. Vurgu rengi henüz seçilmediği için grafit zemin + beyaz kart simgesi.
+/// kai. wordmark. Kare 1024 referansı:
+/// squircle inset %7, köşe 0.223, gradyan #FC4B2C → #EE2C1C,
+/// "kai" #FDFAF3, nokta #4A4849.
 /// Kullanım: make-icon <çıktı-klasörü>
 let root = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Resources/Icon", isDirectory: true)
 let iconset = root.appendingPathComponent("AppIcon.iconset", isDirectory: true)
@@ -40,22 +42,48 @@ func render(_ pixels: CGFloat) -> NSImage {
     let inset = pixels * 0.07
     let box = NSRect(x: inset, y: inset, width: pixels - inset * 2, height: pixels - inset * 2)
     let plate = NSBezierPath(roundedRect: box, xRadius: box.width * 0.223, yRadius: box.height * 0.223)
-    NSColor(srgbRed: 58 / 255, green: 58 / 255, blue: 62 / 255, alpha: 1).setFill()
-    plate.fill()
+    let top = NSColor(srgbRed: 0xFC / 255, green: 0x4B / 255, blue: 0x2C / 255, alpha: 1)
+    let bottom = NSColor(srgbRed: 0xEE / 255, green: 0x2C / 255, blue: 0x1C / 255, alpha: 1)
+    NSGradient(colors: [bottom, top])?.draw(in: plate, angle: 90)
 
-    let point = max(8, pixels * 0.46)
-    let config = NSImage.SymbolConfiguration(pointSize: point, weight: .semibold)
-        .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-    if let symbol = NSImage(systemSymbolName: "sdcard.fill", accessibilityDescription: nil)?
-        .withSymbolConfiguration(config) {
-        let side = pixels * 0.52
-        let origin = NSPoint(x: (pixels - side) / 2, y: (pixels - side) / 2 - pixels * 0.02)
-        symbol.isTemplate = false
-        symbol.draw(in: NSRect(origin: origin, size: NSSize(width: side, height: side)),
-                    from: .zero, operation: .sourceOver, fraction: 1)
-    }
+    let fontSize = pixels * (360.0 / 1024.0)
+    let font = roundedBold(fontSize)
+    let cream = NSColor(srgbRed: 0xFD / 255, green: 0xFA / 255, blue: 0xF3 / 255, alpha: 1)
+    let attrs: [NSAttributedString.Key: Any] = [
+        .font: font,
+        .foregroundColor: cream,
+        .kern: -0.022 * fontSize
+    ]
+    let word = "kai" as NSString
+    let wordSize = word.size(withAttributes: attrs)
+    // Referansta metin ortası x=478 (ortadan sola), dikey merkez tuval ortası.
+    let anchorX = pixels * (478.0 / 1024.0)
+    let baseline = pixels / 2 - (font.ascender + font.descender) / 2
+    word.draw(at: NSPoint(x: anchorX - wordSize.width / 2, y: baseline), withAttributes: attrs)
+
+    var dotRadius = pixels * (32.0 / 1024.0)
+    if pixels <= 16 { dotRadius = max(dotRadius, 1.7) }
+    else if pixels <= 32 { dotRadius = max(dotRadius, 2.4) }
+    let dot = NSRect(
+        x: pixels * (782.0 / 1024.0) - dotRadius,
+        y: pixels * ((1024.0 - 622.0) / 1024.0) - dotRadius,
+        width: dotRadius * 2,
+        height: dotRadius * 2
+    )
+    NSColor(srgbRed: 0x4A / 255, green: 0x48 / 255, blue: 0x49 / 255, alpha: 1).setFill()
+    NSBezierPath(ovalIn: dot).fill()
+
     image.unlockFocus()
     return image
+}
+
+func roundedBold(_ size: CGFloat) -> NSFont {
+    let bold = NSFont.systemFont(ofSize: size, weight: .bold)
+    if let rounded = bold.fontDescriptor.withDesign(.rounded),
+       let font = NSFont(descriptor: rounded, size: size) {
+        return font
+    }
+    return bold
 }
 
 func writePNG(_ image: NSImage, to url: URL) throws {

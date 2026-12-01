@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-// 640×480 pt. Ok, grafit: vurgu rengi henüz seçilmedi.
+// 640×480 pt. Ok, Kai kırmızısı; ikonla aynı aile.
 let points = NSSize(width: 640, height: 480)
 let scale: CGFloat = 2
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "background.png"
@@ -29,7 +29,7 @@ NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 NSColor(srgbRed: 0xF4 / 255, green: 0xF4 / 255, blue: 0xF5 / 255, alpha: 1).setFill()
 NSBezierPath(rect: NSRect(origin: .zero, size: points)).fill()
 
-let accent = NSColor(srgbRed: 0x3A / 255, green: 0x3A / 255, blue: 0x3E / 255, alpha: 1)
+let accent = NSColor(srgbRed: 0xF2 / 255, green: 0x3A / 255, blue: 0x22 / 255, alpha: 1)
 let iconCenterFromTop: CGFloat = 198
 let arrowY = points.height - iconCenterFromTop
 accent.setFill()

@@ -17,6 +17,12 @@ BG="$STAGE/.background"
 mkdir -p "$BG"
 cp -R "$APP" "$STAGE/${NAME}.app"
 ln -s /Applications "$STAGE/Applications"
+if [[ -f Resources/AppIcon.icns ]]; then
+  cp Resources/AppIcon.icns "$STAGE/.VolumeIcon.icns"
+  if command -v SetFile >/dev/null; then
+    SetFile -a C "$STAGE" || true
+  fi
+fi
 
 if [[ "$(uname)" == "Darwin" ]]; then
   BIN="$(mktemp)"
