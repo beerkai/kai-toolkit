@@ -55,7 +55,7 @@ ffmpeg -y -hide_banner -loglevel error \
   -i "$ROOT/clips/tone-23.wav" \
   -map 0:v:0 -map 1:a:0 \
   -c:v prores_ks -profile:v 2 -pix_fmt yuv422p10le \
-  -c:a pcm_s24le \
+  -c:a pcm_s24le -ar 48000 -ac 2 \
   "$ROOT/clips/broadcast-23.mov"
 
 # H.264 / MP4. Ses -14 LUFS kaynaktan gelir; AAC yeniden kodladığı için LUFS referansı bu dosya değildir.
