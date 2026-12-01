@@ -68,6 +68,7 @@ struct ContentView: View {
             }
         }
         .background { toolShortcuts }
+        .background(WindowControlTint(accent: accent))
         .onAppear {
             refreshTools()
             Snapshot.runIfRequested()

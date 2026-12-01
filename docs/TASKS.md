@@ -61,5 +61,9 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [x] **UI-15 — Belgelendirme.** Görsellerden PDF, sayfa görseli, birleştirme, belge ↔ PDF.
 - [x] **UI-16 — kai. ikonu.** Kırmızı squircle, krem yazı, koyu nokta. DMG oku ve disk ikonu.
 - [x] **UI-17 — Kai kırmızısı.** Varsayılan vurgu #F23A22 / koyu #FF4A30. Hata rengi bordo, yeşil durur.
+- [x] **UI-18 — İkon noktası.** Baseline'a oturur, 'i'ye yakın.
+- [x] **UI-19 — Kenar çubuğu.** Kai kırmızısında seçim kırmızı; sistem vurgusunda macOS rengi.
+- [x] **UI-20 — Dönüştür alt başlığı.** Video, ses, görsel ve belge.
+- [x] **UI-21 — Kalan sistem mavisi.** Menü ve tarih alanı da Kai kırmızısını izler.
 - [ ] **TASK-L1** — İngilizce yerelleştirme (String Catalog).
 - [ ] **TASK-U1** — Güncelleme kontrolü (GitHub Releases, KaiLabel'daki `UpdateProbe` gibi).

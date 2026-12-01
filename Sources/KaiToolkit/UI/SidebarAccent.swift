@@ -29,6 +29,28 @@ struct SidebarSystemHighlight: NSViewRepresentable {
     }
 }
 
+/// Açık menü ve tarih alanı sistem mavisini kullanabiliyor. Kai kırmızısında onların simgesi de kırmızı olur.
+struct WindowControlTint: NSViewRepresentable {
+    var accent: AppAccent
+    @Environment(\.colorScheme) private var scheme
+
+    func makeNSView(context: Context) -> NSView { NSView(frame: .zero) }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        let color: NSColor? = accent == .kaiRed ? NSColor(Theme.accent(.kaiRed, scheme)) : nil
+        DispatchQueue.main.async {
+            guard let root = nsView.window?.contentView else { return }
+            apply(root, color: color)
+        }
+    }
+
+    private func apply(_ view: NSView, color: NSColor?) {
+        if let popup = view as? NSPopUpButton { popup.contentTintColor = color }
+        if let date = view as? NSDatePicker { date.contentTintColor = color }
+        for child in view.subviews { apply(child, color: color) }
+    }
+}
+
 struct SidebarToolRow: View {
     let tool: Tool
     let selected: Bool

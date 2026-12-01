@@ -53,6 +53,8 @@ struct SectionCard<Content: View>: View {
 struct ToolPage<Content: View>: View {
     let tool: Tool
     var steps: [StepHint] = []
+    @Environment(\.appAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -72,6 +74,7 @@ struct ToolPage<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .background(Theme.windowBackground)
+        .tint(Theme.accent(accent, scheme))
     }
 }
 
