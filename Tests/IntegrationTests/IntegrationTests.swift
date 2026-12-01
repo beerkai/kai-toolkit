@@ -78,7 +78,8 @@ final class IntegrationTests: XCTestCase {
         let url = try fixture("clips/broadcast-23.mov")
         var info = try await MediaProbe.probe(url)
         let loudness = try await LoudnessReader.measure(url)
-        XCTAssertEqual(loudness.integratedLUFS, -23, accuracy: 0.5, "ölçülen \(loudness.integratedLUFS) LUFS")
+        let measured = try XCTUnwrap(loudness.integratedLUFS, "entegrasyon LUFS ölçülemedi")
+        XCTAssertEqual(measured, -23, accuracy: 0.5, "ölçülen \(measured) LUFS")
         info.loudness = loudness
 
         let spec = try XCTUnwrap(DeliverySpec.builtIn.first { $0.id == "broadcast-r128" })
