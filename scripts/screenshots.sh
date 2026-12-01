@@ -57,7 +57,12 @@ fail=0
 for f in offload.png offload-dark.png offload-bitti.png offload-bitti-dark.png \
          donustur.png donustur-dark.png teslim.png teslim-dark.png \
          proje.png proje-dark.png adlandir.png adlandir-dark.png \
-         altyazi.png altyazi-dark.png; do
+         altyazi.png altyazi-dark.png belgelendirme.png belgelendirme-dark.png \
+         ayarlar-general.png ayarlar-general-dark.png \
+         ayarlar-backup.png ayarlar-backup-dark.png \
+         ayarlar-convert.png ayarlar-convert-dark.png \
+         ayarlar-tools.png ayarlar-tools-dark.png \
+         ayarlar-appearance.png ayarlar-appearance-dark.png; do
   if [[ -f "$OUT/$f" ]]; then
     sz=$(wc -c < "$OUT/$f" | tr -d ' ')
     echo "$f $sz bytes"
