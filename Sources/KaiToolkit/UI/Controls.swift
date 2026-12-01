@@ -544,7 +544,7 @@ private struct KaiButtonChrome: ButtonStyle {
         switch role {
         case .primary:
             guard isEnabled else { return Theme.separator.opacity(0.35) }
-            return Theme.accent(accent, scheme).opacity(pressed ? 0.82 : (hovering ? 0.92 : 1))
+            return Theme.accentFill(accent, scheme, hover: hovering, pressed: pressed)
         case .secondary:
             guard isEnabled else { return Theme.cardFill }
             if pressed { return Theme.separator.opacity(0.28) }

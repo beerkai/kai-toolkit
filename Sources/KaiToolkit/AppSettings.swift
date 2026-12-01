@@ -79,7 +79,7 @@ final class AppSettings: ObservableObject {
     }
 
     var accent: AppAccent {
-        get { AppAccent(rawValue: accentRaw) ?? .system }
+        get { AppAccent(rawValue: accentRaw) ?? .kaiRed }
         set { accentRaw = newValue.rawValue }
     }
 
@@ -154,7 +154,7 @@ final class AppSettings: ObservableObject {
         checkForUpdates = Self.bool(defaults, Key.updates, default: false)
         appearanceRaw = defaults.string(forKey: Key.appearance) ?? AppearanceChoice.system.rawValue
         defaultPresetID = defaults.string(forKey: Key.defaultPreset) ?? "h264-web"
-        accentRaw = defaults.string(forKey: Key.accent) ?? AppAccent.system.rawValue
+        accentRaw = defaults.string(forKey: Key.accent) ?? AppAccent.kaiRed.rawValue
     }
 
     private enum Key {

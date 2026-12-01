@@ -1,41 +1,34 @@
 import AppKit
 import SwiftUI
 
-/// Tek vurgu jetonu. Varsayılan sistem rengidir; başka dosyada sabit vurgu yazılmaz.
+/// Tek vurgu jetonu. Varsayılan Kai kırmızısıdır; başka dosyada sabit vurgu yazılmaz.
 enum AppAccent: String, CaseIterable, Identifiable, Hashable {
+    case kaiRed
     case system
-    case kaiGold
-    case graphite
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .system: return "Sistem"
-        case .kaiGold: return "Kai altını"
-        case .graphite: return "Grafit"
+        case .kaiRed: return "Kai kırmızısı"
+        case .system: return "Sistem vurgu rengi"
         }
     }
 
     func color(for scheme: ColorScheme) -> Color {
         switch self {
+        case .kaiRed:
+            return scheme == .dark
+                ? Color(red: 0xFF / 255, green: 0x4A / 255, blue: 0x30 / 255)
+                : Color(red: 0xF2 / 255, green: 0x3A / 255, blue: 0x22 / 255)
         case .system:
             return .accentColor
-        case .kaiGold:
-            // Açık temada beyaz metin için koyulaştırılmış Golden Frame (4.8:1).
-            return scheme == .dark
-                ? Color(red: 200 / 255, green: 169 / 255, blue: 110 / 255)
-                : Color(red: 138 / 255, green: 109 / 255, blue: 47 / 255)
-        case .graphite:
-            return scheme == .dark
-                ? Color(red: 174 / 255, green: 174 / 255, blue: 178 / 255)
-                : Color(red: 90 / 255, green: 90 / 255, blue: 95 / 255)
         }
     }
 }
 
 private struct AppAccentKey: EnvironmentKey {
-    static let defaultValue = AppAccent.system
+    static let defaultValue = AppAccent.kaiRed
 }
 
 extension EnvironmentValues {
@@ -78,24 +71,53 @@ enum Theme {
 
     static let statusOK = Color.green
     static let statusWarn = Color.orange
-    static let statusFail = Color.red
+    /// Hata, vurgu kırmızısından ayrı bordo. Rozetlerde simgeyle birlikte kullanılır.
+    static var statusFail: Color {
+        Color(nsColor: NSColor(name: nil, dynamicProvider: { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return dark
+                ? NSColor(srgbRed: 0xE8 / 255, green: 0x8A / 255, blue: 0x90 / 255, alpha: 1)
+                : NSColor(srgbRed: 0x6E / 255, green: 0x14 / 255, blue: 0x1C / 255, alpha: 1)
+        }))
+    }
 
     static func accent(_ accent: AppAccent, _ scheme: ColorScheme) -> Color {
         accent.color(for: scheme)
     }
 
-    /// Vurgu zemininin üstüne okunur metin. Açık ve koyu modda parlaklığa göre seçilir.
-    static func onAccent(_ accent: AppAccent, _ scheme: ColorScheme) -> Color {
-        let base: NSColor
+    /// Hover açıklar, basılı koyulaştırır. Sistem renginde opaklık yeter.
+    static func accentFill(_ accent: AppAccent, _ scheme: ColorScheme, hover: Bool, pressed: Bool) -> Color {
         if accent == .system {
-            base = .controlAccentColor
-        } else {
-            base = NSColor(accent.color(for: scheme))
+            return accent.color(for: scheme).opacity(pressed ? 0.82 : (hover ? 0.92 : 1))
         }
-        let rgb = base.usingColorSpace(.sRGB) ?? base
+        let base = NSColor(accent.color(for: scheme)).usingColorSpace(.sRGB) ?? NSColor(accent.color(for: scheme))
+        let amount: CGFloat = pressed ? -0.14 : (hover ? 0.10 : 0)
+        return Color(nsColor: mix(base, amount: amount))
+    }
+
+    /// Birincil buton yazısı. Kai kırmızısında her zaman #FFFFFF.
+    static func onAccent(_ accent: AppAccent, _ scheme: ColorScheme) -> Color {
+        if accent == .kaiRed { return Color.white }
+        let base = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .controlAccentColor
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        rgb.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        base.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
         return luminance > 0.62 ? Color(nsColor: .labelColor) : Color.white
+    }
+
+    private static func mix(_ color: NSColor, amount: CGFloat) -> NSColor {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        if amount >= 0 {
+            red += (1 - red) * amount
+            green += (1 - green) * amount
+            blue += (1 - blue) * amount
+        } else {
+            let scale = 1 + amount
+            red *= scale
+            green *= scale
+            blue *= scale
+        }
+        return NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
     }
 }

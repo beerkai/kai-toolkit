@@ -136,11 +136,11 @@ struct SettingsPane: View {
     private var appearance: some View {
         VStack(alignment: .leading, spacing: 12) {
             KaiSegmentPicker(label: "Görünüm", selection: $settings.appearanceRaw, options: AppearanceChoice.allCases.map { KaiChoice(value: $0.rawValue, title: $0.title) })
-            KaiSegmentPicker(label: "Vurgu rengi", helpText: "Sistem mavisi, macOS vurgu rengini izler.",
+            KaiSegmentPicker(label: "Vurgu rengi", helpText: "Kai kırmızısı varsayılan. Sistem, macOS vurgu rengini izler.",
                              selection: $settings.accentRaw,
                              options: [
-                                KaiChoice(value: AppAccent.system.rawValue, title: "Sistem mavisi"),
-                                KaiChoice(value: AppAccent.kaiGold.rawValue, title: "Kai altını")
+                                KaiChoice(value: AppAccent.kaiRed.rawValue, title: "Kai kırmızısı"),
+                                KaiChoice(value: AppAccent.system.rawValue, title: "Sistem vurgu rengi")
                              ])
         }
     }

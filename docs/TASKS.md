@@ -59,5 +59,7 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [x] **UI-13 — Ayarlar.** ⌘, ve kenar çubuğu. Genel, Yedekleme, Dönüştürme, Araçlar, Görünüm.
 - [x] **UI-14 — Her şey dönüştürücü.** Görsel, belge ve karışık kuyruk. WebP yoksa dürüst not.
 - [x] **UI-15 — Belgelendirme.** Görsellerden PDF, sayfa görseli, birleştirme, belge ↔ PDF.
+- [x] **UI-16 — kai. ikonu.** Kırmızı squircle, krem yazı, koyu nokta. DMG oku ve disk ikonu.
+- [x] **UI-17 — Kai kırmızısı.** Varsayılan vurgu #F23A22 / koyu #FF4A30. Hata rengi bordo, yeşil durur.
 - [ ] **TASK-L1** — İngilizce yerelleştirme (String Catalog).
 - [ ] **TASK-U1** — Güncelleme kontrolü (GitHub Releases, KaiLabel'daki `UpdateProbe` gibi).
