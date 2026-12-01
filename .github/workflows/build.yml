@@ -16,9 +16,6 @@ permissions:
 
 jobs:
   build:
-    # Geçici: ekran görüntüsü işi tek macOS koşucusunu kullansın. Görüntüler
-    # alınır alınmaz bu satır geri alınır.
-    if: false
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
