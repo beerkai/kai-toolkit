@@ -82,8 +82,8 @@ struct KaiField: View {
     let label: String
     var helpText: String?
     var prompt: String = ""
-    var monospaced = false
     @Binding var text: String
+    var monospaced = false
 
     @FocusState private var focused: Bool
     @Environment(\.appAccent) private var accent
