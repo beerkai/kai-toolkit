@@ -28,6 +28,7 @@ final class ConvertModel: ObservableObject {
     @Published var installFraction: Double?
     @Published var message: String?
     @Published var pendingStopID: UUID?
+    @Published var sessionFolder: URL?
     private var task: Task<Void, Never>?
     private var jobTasks: [UUID: Task<Void, Never>] = [:]
     private var removeAfterCancel: Set<UUID> = []
@@ -95,7 +96,7 @@ final class ConvertModel: ObservableObject {
 
     func cancelStopPrompt() { pendingStopID = nil }
 
-    func start(preference: EnginePreference) {
+    func start(preference: EnginePreference, settings: AppSettings) {
         isRunning = true
         WorkSession.shared.begin("Dönüştürme sürüyor, iptal edilsin mi?") { [weak self] in self?.cancel() }
         task = Task { @MainActor in
@@ -104,7 +105,7 @@ final class ConvertModel: ObservableObject {
                 if Task.isCancelled { break }
                 guard self.jobs.contains(where: { $0.id == id && $0.state == .waiting }) else { continue }
                 let child = Task { @MainActor in
-                    await self.convert(id, preference: preference)
+                    await self.convert(id, preference: preference, settings: settings)
                 }
                 self.jobTasks[id] = child
                 await child.value
@@ -117,14 +118,55 @@ final class ConvertModel: ObservableObject {
         }
     }
 
-    private func convert(_ id: UUID, preference: EnginePreference) async {
+    func destinationSummary(settings: AppSettings) -> String {
+        if let sessionFolder { return sessionFolder.path }
+        switch settings.outputFolderPolicy {
+        case .besideSource:
+            return "Her dosyanın yanında / \(OutputFolder.subfolderName)"
+        case .lastChosen:
+            return settings.resolvedOutputFolder()?.path ?? "Henüz seçilmedi — kaynağın yanında \(OutputFolder.subfolderName)"
+        case .askEachTime:
+            return "Dönüştürmeden önce sorulacak"
+        }
+    }
+
+    func revealDestination(settings: AppSettings) -> URL? {
+        if let sessionFolder { return sessionFolder }
+        if let saved = settings.resolvedOutputFolder() { return saved }
+        return jobs.first.map { OutputFolder.besideSource(file: $0.input).deletingLastPathComponent() }
+    }
+
+    func pickDestination(settings: AppSettings) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Hedef klasör"
+        panel.message = "Dönüşen dosyalar buraya yazılır. Kaynak dosyalar değişmez."
+        if panel.runModal() == .OK, let url = panel.url {
+            sessionFolder = url
+            settings.rememberOutputFolder(url)
+        }
+    }
+
+    private func convert(_ id: UUID, preference: EnginePreference, settings: AppSettings) async {
         guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].state == .waiting else { return }
         let preset = self.preset
         let input = jobs[index].input
-        let directory = input.deletingLastPathComponent()
+        let directory: URL
+        do {
+            directory = try preparedFolder(for: input, settings: settings)
+        } catch {
+            setFailed(id, error.localizedDescription)
+            return
+        }
         let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
+        let plain = OutputNaming.outputName(inputFileName: input.lastPathComponent, preset: preset, existing: [])
+        let parts = FileNameParts.split(plain)
+        var reserved = existing
+        reserved.insert(input.lastPathComponent)
         let output = directory.appendingPathComponent(
-            OutputNaming.outputName(inputFileName: input.lastPathComponent, preset: preset, existing: existing)
+            OutputNaming.uniqueCopy(stem: parts.stem, ext: parts.ext, existing: reserved)
         )
         switch decision(for: jobs[index], preference: preference) {
         case .use(.apple):
@@ -189,6 +231,27 @@ final class ConvertModel: ObservableObject {
 
     private var cancelCopy: String { "İptal edildi. Yarım çıktı silindi. Kaynak dosyaya dokunulmadı." }
 
+    private func preparedFolder(for input: URL, settings: AppSettings) throws -> URL {
+        let chosen = sessionFolder ?? OutputFolder.resolve(
+            policy: settings.outputFolderPolicy,
+            source: input,
+            lastChosen: settings.resolvedOutputFolder(),
+            asked: nil
+        )
+        guard let folder = chosen else {
+            throw FolderWriteError.needsChoice
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            throw FolderWriteError.notWritable(folder.path)
+        }
+        guard FileManager.default.isWritableFile(atPath: folder.path) else {
+            throw FolderWriteError.notWritable(folder.path)
+        }
+        return folder
+    }
+
     func cancel() {
         task?.cancel()
         for job in jobTasks.values { job.cancel() }
@@ -225,6 +288,14 @@ struct ConvertView: View {
             DropZone(title: "Video ya da ses dosyalarını bırak", detail: "Birden fazla dosya seçebilirsiniz. Kaynağın üzerine yazılmaz.",
                      allowsDirectories: false, allowsMultiple: true, shortcut: "o") {
                 model.add($0)
+            }
+            .disabled(model.isRunning)
+
+            DestinationFolderBar(
+                summary: model.destinationSummary(settings: settings),
+                revealURL: model.revealDestination(settings: settings)
+            ) {
+                model.pickDestination(settings: settings)
             }
             .disabled(model.isRunning)
 
@@ -305,7 +376,7 @@ struct ConvertView: View {
                     .disabled(!hasFinished)
                     KaiButton(title: "Dönüştür", systemImage: "arrow.triangle.2.circlepath", role: .primary,
                               helpText: "Bekleyen dosyaları seçilen formata çevirir. Kaynak silinmez.", shortcut: .defaultAction) {
-                        model.start(preference: settings.enginePreference)
+                        model.start(preference: settings.enginePreference, settings: settings)
                     }
                     .disabled(blockedReason != nil)
                 }
@@ -404,6 +475,20 @@ struct ConvertView: View {
             }
         case .failed(let message):
             StatusBadge(text: "Hata", kind: .fail).help(message)
+        }
+    }
+}
+
+private enum FolderWriteError: LocalizedError {
+    case needsChoice
+    case notWritable(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .needsChoice:
+            return "Hedef klasör seçilmedi. Klasör seçin ya da Ayarlar'dan «kaynağın yanında»yı açın."
+        case .notWritable(let path):
+            return "Hedef klasöre yazılamıyor: \(path). Başka bir klasör seçin. Kaynak dosya duruyor."
         }
     }
 }

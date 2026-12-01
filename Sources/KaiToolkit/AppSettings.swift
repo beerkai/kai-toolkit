@@ -26,6 +26,12 @@ final class AppSettings: ObservableObject {
     @Published var outputNextToSource: Bool {
         didSet { Self.store(outputNextToSource, forKey: Key.outputNextToSource) }
     }
+    @Published var outputFolderPolicyRaw: String {
+        didSet { Self.store(outputFolderPolicyRaw, forKey: Key.outputFolderPolicy) }
+    }
+    @Published var lastOutputFolder: String {
+        didSet { Self.store(lastOutputFolder, forKey: Key.lastOutputFolder) }
+    }
     @Published var accentRaw: String {
         didSet { Self.store(accentRaw, forKey: Key.accent) }
     }
@@ -40,6 +46,29 @@ final class AppSettings: ObservableObject {
         set { enginePreferenceRaw = newValue.rawValue }
     }
 
+    var outputFolderPolicy: OutputFolderPolicy {
+        get { OutputFolderPolicy(rawValue: outputFolderPolicyRaw) ?? .lastChosen }
+        set { outputFolderPolicyRaw = newValue.rawValue }
+    }
+
+    /// Son klasör. Sandbox yoksa yol yeter; bookmark varsa onu çözer.
+    func resolvedOutputFolder() -> URL? {
+        if let data = UserDefaults.standard.data(forKey: Key.folderBookmark) {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                _ = url.startAccessingSecurityScopedResource()
+                return url
+            }
+        }
+        return lastOutputFolder.isEmpty ? nil : URL(fileURLWithPath: lastOutputFolder, isDirectory: true)
+    }
+
+    func rememberOutputFolder(_ url: URL) {
+        lastOutputFolder = url.path
+        let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        UserDefaults.standard.set(data, forKey: Key.folderBookmark)
+    }
+
     init() {
         let defaults = UserDefaults.standard
         enginePreferenceRaw = defaults.string(forKey: Key.engine) ?? EnginePreference.automatic.rawValue
@@ -48,6 +77,8 @@ final class AppSettings: ObservableObject {
         offloadMHL = Self.bool(defaults, Key.mhl, default: true)
         asciiNames = Self.bool(defaults, Key.ascii, default: true)
         outputNextToSource = Self.bool(defaults, Key.outputNextToSource, default: true)
+        outputFolderPolicyRaw = defaults.string(forKey: Key.outputFolderPolicy) ?? OutputFolderPolicy.lastChosen.rawValue
+        lastOutputFolder = defaults.string(forKey: Key.lastOutputFolder) ?? ""
         accentRaw = defaults.string(forKey: Key.accent) ?? AppAccent.system.rawValue
     }
 
@@ -58,6 +89,9 @@ final class AppSettings: ObservableObject {
         static let mhl = "offload.mhl"
         static let ascii = "names.ascii"
         static let outputNextToSource = "convert.outputNextToSource"
+        static let outputFolderPolicy = "convert.outputFolderPolicy"
+        static let lastOutputFolder = "convert.lastOutputFolder"
+        static let folderBookmark = "convert.folderBookmark"
         static let accent = "appearance.accent"
     }
 

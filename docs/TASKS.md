@@ -18,7 +18,7 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 
 ## Dönüştür
 - [ ] **TASK-C1** — Klasör bırakma (içindeki medya dosyaları), çoklu ayar ("hem web hem proxy").
-- [ ] **TASK-C2** — Çıktı klasörü seçimi (kaynağın yanı / sabit klasör).
+- [x] **TASK-C2** — Çıktı klasörü seçimi. Varsayılan son seçilen; yoksa kaynağın yanında Donusturulen. Çakışmada ` (1)`.
 - [x] **TASK-C5** — Dönüştürme kataloğu: tür algılama, hedef biçimler, klasör politikası, ` (1)` çakışması, görsel boyut. KaiCore, Linux.
 - [ ] **TASK-C3** — macOS 15+ için `AVAssetExportSession.export(to:as:)` ve `states(updateInterval:)` (ilerleme).
 - [ ] **TASK-C4** — Özel ayar editörü (çözünürlük, CRF, bit hızı) → JSON olarak sakla.
