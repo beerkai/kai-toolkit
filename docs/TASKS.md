@@ -1,0 +1,55 @@
+# Görevler
+
+Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bir commit.
+
+## Temel
+- [ ] **TASK-00 — CI yeşil.** `swift test` ve `scripts/bundle.sh` macOS 15'te geçsin, Linux `core-linux` işi geçsin.
+  Yalnızca derleme hatalarını düzelt; davranış değiştirme. Düzeltilen her noktayı rapora yaz.
+- [ ] **TASK-01 — Donanımsız test modu.** `scripts/fixtures.sh` (CI'da çalışır): ffmpeg ile kısa test klipleri
+  (`testsrc` + 997 Hz sinüs, -23 ve -14 LUFS) ve sahte kart klasörü (DCIM/…, `._` ve `.DS_Store` dahil) üretsin.
+  OffloadKit için XCTest: geçici klasörde kart → 2 hedef; bir hedefte dosyayı bozup `mismatch` beklesin.
+
+## Kart Yedekle
+- [ ] **TASK-O1** — Kart takılınca öneri: `NSWorkspace.didMountNotification` → "Bu kartı yedekle?" (DCIM/PRIVATE/CLIP klasörü varsa).
+- [ ] **TASK-O2** — Hedefleri paralel yaz (şu an tek okuma, sıralı yazma). Ölç: 2 SSD'de MB/s.
+- [ ] **TASK-O3** — Kaldığı yerden devam: hedefte aynı boyut + aynı hash varsa atla.
+- [ ] **TASK-O4** — `ascmhl_chain.xml` (C4 hash) ve `ascmhl verify` ile uyumluluk testi (CI'da pip `ascmhl`).
+- [ ] **TASK-O5** — Rapor PDF (ekipte paylaşmak için) ve "son yedeklemeler" geçmişi.
+
+## Dönüştür
+- [ ] **TASK-C1** — Klasör bırakma (içindeki medya dosyaları), çoklu ayar ("hem web hem proxy").
+- [ ] **TASK-C2** — Çıktı klasörü seçimi (kaynağın yanı / sabit klasör).
+- [ ] **TASK-C3** — macOS 15+ için `AVAssetExportSession.export(to:as:)` ve `states(updateInterval:)` (ilerleme).
+- [ ] **TASK-C4** — Özel ayar editörü (çözünürlük, CRF, bit hızı) → JSON olarak sakla.
+- [ ] **TASK-T1** — `ToolManifest` URL ve SHA-256'larını upstream'de yayınlanan değerlerle doğrula; indirme ilerlemesi göster.
+
+## Teslim Kontrol
+- [ ] **TASK-D1** — Toplu kontrol: klasör bırak, her dosya bir satır.
+- [ ] **TASK-D2** — Kullanıcı şablonları (JSON içe/dışa aktar, `.kaispec`).
+- [ ] **TASK-D3** — True peak (4× oversampling, BS.1770-4 Ek 2) ve LRA.
+- [ ] **TASK-D4** — AVFoundation okuyamazsa `ffprobe -show_streams -of json` ile `MediaInfo` doldur (MXF, MKV).
+- [ ] **TASK-D5** — Kontrol raporunu PDF/metin olarak dışa aktar (müşteriye "teknik QC" eki).
+
+## Proje / Adlandırma
+- [ ] **TASK-P1** — Şablon editörü ve `.kaitemplate` içe/dışa aktarma.
+- [ ] **TASK-R1** — Geri al düğmesi (`.kai-rename-undo.csv`'den).
+- [ ] **TASK-R2** — Kamera metadata belirteçleri (`{reel}`, `{tc}`) — AVFoundation metadata'dan.
+
+## Altyazı
+- [ ] **TASK-S1** — `argmax-oss-swift` (from: "1.0.0"), ürün `WhisperKit`. `WhisperTranscriber: Transcriber`.
+  Model adlarını https://huggingface.co/argmaxinc/whisperkit-coreml üzerinden doğrula. Model indirme ilerlemesi.
+  Not: bağımlılık yalnızca macOS hedefinde (`#if os(macOS)` bloğu).
+- [ ] **TASK-S2** — Altyazı düzenleyici (satır düzelt, zaman kaydır) ve VTT dışa aktarma düğmesi.
+
+## Uygulama
+- [ ] **UI-1 — Tema.** `Theme.swift` + `AppAccent` (sistem / Kai altını / grafit), Ayarlar → Görünüm, kökte `.tint`. Açık/koyu mod.
+- [ ] **UI-2 — Kenar çubuğu.** Bölüm başlığı, altbilgide sürüm + FFmpeg durumu, ⌘1…⌘6.
+- [ ] **UI-3 — Ortak bileşenler.** `UI/` altında SectionCard, VolumeRow, ProgressPanel, PageHeader; StatusBadge'e SF Symbol.
+- [ ] **UI-4 — Kart Yedekle ekranı** artboard A'ya birebir: tarama özeti, yetersiz alan uyarısı, sonuç satırı, "Yeni kart".
+- [ ] **UI-5 — Dönüştür ekranı:** Table, motor rozeti, FFmpeg indirme şeridi + ilerleme.
+- [ ] **UI-6 — Teslim Kontrol ekranı:** dosya özet kartı + sonuç tablosu.
+- [ ] **UI-7 — Proje Kur / Yeniden Adlandır / Altyazı** aynı iskelete.
+- [ ] **UI-8 — Boş durumlar, hata mesajları, kapanış onayı;** isteğe bağlı son işler listesi.
+- [ ] **UI-9 — Uygulama ikonu + DMG arka planı** (Swift betiğiyle CI'da üretilir, KaiLabel'daki `make-icon.swift` gibi).
+- [ ] **TASK-L1** — İngilizce yerelleştirme (String Catalog).
+- [ ] **TASK-U1** — Güncelleme kontrolü (GitHub Releases, KaiLabel'daki `UpdateProbe` gibi).

@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift sürümü
+        run: swift --version
+
+      - name: Testler (KaiCore)
+        run: swift test
+
+      - name: Sürüm bilgisi
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.1.0-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: .app derle ve paketle
+        run: scripts/bundle.sh "${{ steps.ver.outputs.version }}" "${{ github.run_number }}"
+
+      - name: DMG
+        run: scripts/make-dmg.sh "${{ steps.ver.outputs.version }}"
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: KaiToolkit-${{ steps.ver.outputs.version }}
+          path: |
+            dist/KaiToolkit-*.zip
+            dist/KaiToolkit-*.dmg
+          if-no-files-found: error
+
+      - name: GitHub Release (yalnızca v* etiketlerinde)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/KaiToolkit-*.zip
+            dist/KaiToolkit-*.dmg
+          generate_release_notes: true
+
+  # KaiCore saf Swift: Linux'ta da derlenip test edilebildiğini garanti eder.
+  core-linux:
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: KaiCore testleri (Linux)
+        run: swift test --filter KaiCoreTests

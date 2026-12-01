@@ -1,0 +1,44 @@
+// swift-tools-version:5.9
+import PackageDescription
+
+// Kai Toolkit — prodüksiyon için yerel macOS araç kutusu.
+// Swift 5 dil modu (tools-version 5.9 varsayılanı). Xcode projesi yok; GitHub Actions derler.
+
+// Saf Swift + Foundation. AppKit / AVFoundation / CryptoKit KULLANMAZ → Linux'ta da test edilir.
+// xxHash64, BS.1770 loudness, teslim kuralları, ffmpeg argümanları, şablonlar, SRT.
+var targets: [Target] = [
+    .target(name: "KaiCore"),
+    .testTarget(name: "KaiCoreTests", dependencies: ["KaiCore"])
+]
+var products: [Product] = []
+
+#if os(macOS)
+targets += [
+    // AVFoundation: medya analizi (probe), ses okuma → loudness, Apple motoruyla dönüştürme.
+    .target(name: "MediaKit", dependencies: ["KaiCore"]),
+
+    // Kart yedekleme: tek okumada çok hedefe kopya + xxHash64 + geri okuyarak doğrulama.
+    .target(name: "OffloadKit", dependencies: ["KaiCore"]),
+
+    // Harici araçlar: FFmpeg indirme (SHA-256 sabitlenmiş), bulma ve çalıştırma.
+    .target(name: "ToolsKit", dependencies: ["KaiCore"]),
+
+    // Altyazı: Transcriber protokolü. WhisperKit entegrasyonu TASK-S1 (docs/TASKS.md).
+    .target(name: "SubtitleKit", dependencies: ["KaiCore"]),
+
+    // SwiftUI uygulaması.
+    .executableTarget(
+        name: "KaiToolkit",
+        dependencies: ["KaiCore", "MediaKit", "OffloadKit", "ToolsKit", "SubtitleKit"]
+    )
+]
+products += [.executable(name: "KaiToolkit", targets: ["KaiToolkit"])]
+#endif
+
+let package = Package(
+    name: "KaiToolkit",
+    defaultLocalization: "tr",
+    platforms: [.macOS(.v14)],
+    products: products,
+    targets: targets
+)

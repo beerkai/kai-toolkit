@@ -1,0 +1,125 @@
+import Foundation
+import CryptoKit
+import KaiCore
+
+/// Harici araçların yeri: ~/Library/Application Support/KaiToolkit/Tools
+public enum ToolLocator {
+    public static var toolsDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return base.appendingPathComponent("KaiToolkit/Tools", isDirectory: true)
+    }
+
+    /// Önce Kai Toolkit'in indirdiği, sonra sistemde kurulu olan (Homebrew vb.).
+    public static func find(_ name: String) -> URL? {
+        let fm = FileManager.default
+        let own = toolsDirectory.appendingPathComponent(name)
+        if fm.isExecutableFile(atPath: own.path) { return own }
+        for dir in ToolManifest.systemSearchPaths {
+            let p = URL(fileURLWithPath: dir).appendingPathComponent(name)
+            if fm.isExecutableFile(atPath: p.path) { return p }
+        }
+        return nil
+    }
+
+    public static var ffmpeg: URL? { find("ffmpeg") }
+    public static var ffprobe: URL? { find("ffprobe") }
+
+    public static var isAppleSilicon: Bool {
+        #if arch(arm64)
+        return true
+        #else
+        return false
+        #endif
+    }
+}
+
+/// Kullanıcı onayıyla aracı indirir, SHA-256 doğrular, açar ve Tools klasörüne koyar.
+/// Doğrulama başarısızsa hiçbir şey kurulmaz.
+public enum ToolInstaller {
+    public enum InstallError: LocalizedError {
+        case unsupportedArchitecture
+        case download(String)
+        case hashMismatch(expected: String, actual: String)
+        case unzip(String)
+        case executableMissing(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .unsupportedArchitecture: return "FFmpeg indirmesi yalnızca Apple Silicon için. Intel Mac'te Homebrew ile kurabilirsin."
+            case .download(let m): return "İndirme başarısız: \(m)"
+            case .hashMismatch: return "İndirilen dosyanın doğrulaması tutmadı; güvenlik için kurulmadı."
+            case .unzip(let m): return "Arşiv açılamadı: \(m)"
+            case .executableMissing(let n): return "\(n) arşivde bulunamadı."
+            }
+        }
+    }
+
+    public static func install(_ spec: ToolSpec, progress: ((Double) -> Void)? = nil) async throws -> URL {
+        if spec.architecture == "arm64" && !ToolLocator.isAppleSilicon { throw InstallError.unsupportedArchitecture }
+        guard let url = URL(string: spec.url) else { throw InstallError.download("geçersiz adres") }
+
+        let (tempFile, response): (URL, URLResponse)
+        do {
+            (tempFile, response) = try await URLSession.shared.download(from: url)
+        } catch {
+            throw InstallError.download(error.localizedDescription)
+        }
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw InstallError.download("HTTP \(http.statusCode)")
+        }
+        progress?(0.7)
+
+        let actual = try sha256(of: tempFile)
+        guard actual == spec.sha256.lowercased() else {
+            throw InstallError.hashMismatch(expected: spec.sha256, actual: actual)
+        }
+
+        let fm = FileManager.default
+        let staging = fm.temporaryDirectory.appendingPathComponent("kai-tool-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: staging) }
+
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-x", "-k", tempFile.path, staging.path]
+        try ditto.run()
+        ditto.waitUntilExit()
+        guard ditto.terminationStatus == 0 else { throw InstallError.unzip("ditto \(ditto.terminationStatus)") }
+
+        guard let found = findExecutable(named: spec.executableName, in: staging) else {
+            throw InstallError.executableMissing(spec.executableName)
+        }
+        try fm.createDirectory(at: ToolLocator.toolsDirectory, withIntermediateDirectories: true)
+        let dest = ToolLocator.toolsDirectory.appendingPathComponent(spec.executableName)
+        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+        try fm.moveItem(at: found, to: dest)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dest.path)
+        removeQuarantine(dest)
+        progress?(1)
+        return dest
+    }
+
+    static func sha256(of url: URL) throws -> String {
+        let h = try FileHandle(forReadingFrom: url)
+        defer { try? h.close() }
+        var hasher = SHA256()
+        while let chunk = try h.read(upToCount: 4 * 1024 * 1024), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func findExecutable(named name: String, in dir: URL) -> URL? {
+        guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) else { return nil }
+        for case let u as URL in e where u.lastPathComponent == name { return u }
+        return nil
+    }
+
+    /// URLSession indirmeleri genelde karantina almaz; yine de temizle (yalnızca kendi indirdiğimiz dosya).
+    static func removeQuarantine(_ url: URL) {
+        _ = url.withUnsafeFileSystemRepresentation { path in
+            removexattr(path!, "com.apple.quarantine", 0)
+        }
+    }
+}

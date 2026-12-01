@@ -1,0 +1,40 @@
+import SwiftUI
+import AppKit
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // SwiftPM ile derlenen uygulamanın Dock'ta ve ön planda görünmesi için.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        Notifier.requestPermission()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+@main
+struct KaiToolkitApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var settings = AppSettings()
+
+    var body: some Scene {
+        WindowGroup("Kai Toolkit") {
+            ContentView()
+                .environmentObject(settings)
+                .frame(minWidth: 900, minHeight: 600)
+        }
+        .windowToolbarStyle(.unified)
+
+        Settings {
+            SettingsView()
+                .environmentObject(settings)
+        }
+    }
+}
+
+enum AppInfo {
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    }
+    static let repository = "beerkai/kai-toolkit"
+}
