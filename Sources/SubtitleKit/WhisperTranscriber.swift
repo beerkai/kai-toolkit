@@ -39,7 +39,7 @@ public struct WhisperTranscriber: Transcriber {
             }
         }
         if segments.isEmpty {
-            let text = results.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = results.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty {
                 segments.append(SubtitleSegment(start: 0, end: 0.5, text: text))
             }

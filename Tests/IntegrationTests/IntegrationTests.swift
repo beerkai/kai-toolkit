@@ -120,6 +120,7 @@ final class IntegrationTests: XCTestCase {
         let card = root.appendingPathComponent("card")
         if !FileManager.default.fileExists(atPath: card.path) {
             XCTFail("Fixtures yok. scripts/fixtures.sh çalışmamış: \(root.path)")
+            throw CocoaError(.fileNoSuchFile)
         }
         return root
     }
