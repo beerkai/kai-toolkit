@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # macos-15 runner'da pencereyi süreç içinden çizer. Ekran Kaydı izni gerekmez.
+# Tetik: kurulum paketinden sonra açık/koyu kareler.
 # Kullanım: scripts/screenshots.sh [çıktı-klasörü]
 set -euo pipefail
 cd "$(dirname "$0")/.."
