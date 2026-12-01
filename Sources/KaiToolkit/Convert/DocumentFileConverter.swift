@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import Foundation
 import KaiCore
 import PDFKit
@@ -80,32 +79,13 @@ enum DocumentFileConverter {
         defer { try? FileManager.default.removeItem(at: rtf) }
         try runTextutil(input: input, output: rtf, format: "rtf")
         let text = try NSAttributedString(url: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
-        let page = CGRect(x: 0, y: 0, width: 612, height: 792)
-        let margin: CGFloat = 54
-        let framesetter = CTFramesetterCreateWithAttributedString(text)
-        var consumed = 0
-        let length = text.length
-        var media = page
-        guard let consumer = CGDataConsumer(url: output as CFURL),
-              let ctx = CGContext(consumer: consumer, mediaBox: &media, auxiliaryInfo: nil) else {
-            throw Failure.unreadable
-        }
-        while consumed < length {
-            let content = CGRect(x: margin, y: margin, width: page.width - margin * 2, height: page.height - margin * 2)
-            let path = CGPath(rect: content, transform: nil)
-            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: consumed, length: 0), path, nil)
-            let visible = CTFrameGetVisibleStringRange(frame)
-            if visible.length == 0 { break }
-            ctx.beginPDFPage(nil)
-            ctx.saveGState()
-            ctx.translateBy(x: 0, y: page.height)
-            ctx.scaleBy(x: 1, y: -1)
-            CTFrameDraw(frame, ctx)
-            ctx.restoreGState()
-            ctx.endPDFPage()
-            consumed += visible.length
-        }
-        ctx.closePDF()
-        guard consumed > 0, FileManager.default.fileExists(atPath: output.path) else { throw Failure.unreadable }
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 540, height: 2000))
+        view.textStorage?.setAttributedString(text)
+        view.layoutManager?.ensureLayout(for: view.textContainer!)
+        let used = view.layoutManager?.usedRect(for: view.textContainer!).height ?? 700
+        view.frame.size.height = max(700, used + 36)
+        let data = view.dataWithPDF(inside: view.bounds)
+        guard !data.isEmpty else { throw Failure.unreadable }
+        try data.write(to: output, options: .atomic)
     }
 }
