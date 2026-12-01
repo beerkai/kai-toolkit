@@ -83,7 +83,7 @@ struct RenameView: View {
                             }
                         }
                     }
-                    .frame(minHeight: 160)
+                    .frame(height: 140)
                 }
             }
 

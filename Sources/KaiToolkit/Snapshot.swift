@@ -117,7 +117,7 @@ enum Snapshot {
             let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             NSApp.appearance = appearance
             window.appearance = appearance
-            try await Task.sleep(nanoseconds: 700_000_000)
+            try await Task.sleep(nanoseconds: 900_000_000)
             pump()
             let suffix = dark ? "-dark" : ""
             try write(window, to: dir.appendingPathComponent("\(name)\(suffix).png"))

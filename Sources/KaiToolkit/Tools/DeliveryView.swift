@@ -129,7 +129,7 @@ struct DeliveryView: View {
                         }
                     }
                 }
-                .frame(minHeight: 220)
+                .frame(height: 200)
             }
 
             if let error = model.error { NoticeBanner(text: error, kind: .fail) }

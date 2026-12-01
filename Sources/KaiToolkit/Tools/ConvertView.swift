@@ -196,7 +196,7 @@ struct ConvertView: View {
                         stateView(job.state)
                     }
                 }
-                .frame(minHeight: 180)
+                .frame(height: 150)
             }
 
             if let message = model.message { NoticeBanner(text: message, kind: .fail) }

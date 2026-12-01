@@ -68,6 +68,7 @@ struct ToolPage<Content: View>: View {
         }
         .padding(.horizontal, Theme.pageHorizontal)
         .padding(.vertical, Theme.pageVertical)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.windowBackground)
     }
@@ -109,7 +110,7 @@ struct DropZone: View {
                 }
                 .padding(12)
             }
-            .frame(minHeight: 110)
+            .frame(height: 120)
             .contentShape(Rectangle())
             .onTapGesture { openPanel() }
             .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in

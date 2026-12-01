@@ -65,7 +65,7 @@ struct ProjectView: View {
                             .foregroundStyle(Theme.label)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(minHeight: 180)
+                        .frame(height: 150)
                     case .failure(let error):
                         NoticeBanner(text: UserCopy.failed("Önizleme", error), kind: .fail)
                     }
