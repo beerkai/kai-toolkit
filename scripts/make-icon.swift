@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import Foundation
 
 /// kai. wordmark. Kare 1024 referansı:
@@ -54,22 +55,25 @@ func render(_ pixels: CGFloat) -> NSImage {
         .foregroundColor: cream,
         .kern: -0.022 * fontSize
     ]
-    let word = "kai" as NSString
-    let wordSize = word.size(withAttributes: attrs)
-    // Referansta metin ortası x=478 (ortadan sola), dikey merkez tuval ortası.
-    let anchorX = pixels * (478.0 / 1024.0)
-    let baseline = pixels / 2 - (font.ascender + font.descender) / 2
-    word.draw(at: NSPoint(x: anchorX - wordSize.width / 2, y: baseline), withAttributes: attrs)
-
+    let word = NSAttributedString(string: "kai", attributes: attrs)
+    let line = CTLineCreateWithAttributedString(word)
+    let ink = CTLineGetImageBounds(line, nil)
     var dotRadius = pixels * (32.0 / 1024.0)
-    if pixels <= 16 { dotRadius = max(dotRadius, 1.7) }
-    else if pixels <= 32 { dotRadius = max(dotRadius, 2.4) }
-    let dot = NSRect(
-        x: pixels * (782.0 / 1024.0) - dotRadius,
-        y: pixels * ((1024.0 - 622.0) / 1024.0) - dotRadius,
-        width: dotRadius * 2,
-        height: dotRadius * 2
-    )
+    if pixels <= 16 { dotRadius = max(dotRadius, 1.6) }
+    else if pixels <= 32 { dotRadius = max(dotRadius, 2.2) }
+    // Nokta, cümle sonu gibi 'i'nin hemen sağında. Alt kenarı baseline'da.
+    let gap = fontSize * 0.045
+    let groupWidth = ink.width + gap + dotRadius * 2
+    let penX = (pixels - groupWidth) / 2 - ink.minX
+    let baseline = pixels / 2 - (font.ascender + font.descender) / 2
+    if let ctx = NSGraphicsContext.current?.cgContext {
+        ctx.saveGState()
+        ctx.textPosition = CGPoint(x: penX, y: baseline)
+        CTLineDraw(line, ctx)
+        ctx.restoreGState()
+    }
+    let dotCenterX = penX + ink.maxX + gap + dotRadius
+    let dot = NSRect(x: dotCenterX - dotRadius, y: baseline, width: dotRadius * 2, height: dotRadius * 2)
     NSColor(srgbRed: 0x4A / 255, green: 0x48 / 255, blue: 0x49 / 255, alpha: 1).setFill()
     NSBezierPath(ovalIn: dot).fill()
 
