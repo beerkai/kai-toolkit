@@ -68,8 +68,9 @@ final class DeliveryModel: ObservableObject {
 struct DeliveryView: View {
     @StateObject private var model: DeliveryModel
 
-    init(model: DeliveryModel = DeliveryModel()) {
-        _model = StateObject(wrappedValue: model)
+    @MainActor
+    init(model: DeliveryModel? = nil) {
+        _model = StateObject(wrappedValue: model ?? DeliveryModel())
     }
 
     var body: some View {

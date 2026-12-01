@@ -143,8 +143,9 @@ struct OffloadView: View {
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var model: OffloadModel
 
-    init(model: OffloadModel = OffloadModel()) {
-        _model = StateObject(wrappedValue: model)
+    @MainActor
+    init(model: OffloadModel? = nil) {
+        _model = StateObject(wrappedValue: model ?? OffloadModel())
     }
 
     var body: some View {

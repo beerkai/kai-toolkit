@@ -145,8 +145,9 @@ struct ConvertView: View {
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var model: ConvertModel
 
-    init(model: ConvertModel = ConvertModel()) {
-        _model = StateObject(wrappedValue: model)
+    @MainActor
+    init(model: ConvertModel? = nil) {
+        _model = StateObject(wrappedValue: model ?? ConvertModel())
     }
 
     var body: some View {
