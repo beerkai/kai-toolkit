@@ -11,12 +11,26 @@ struct PageHeader: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(tool.title)
                 .font(.title2.weight(.bold))
+                .foregroundStyle(Theme.label)
             Text(tool.subtitle)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondaryLabel)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct CardChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(Theme.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.radiusCard).fill(Theme.cardFill))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.radiusCard)
+                    .strokeBorder(Theme.separator, lineWidth: 1)
+            )
     }
 }
 
@@ -28,59 +42,72 @@ struct SectionCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title.uppercased(with: Locale(identifier: "tr")))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondaryLabel)
             content
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
+        .modifier(CardChrome())
     }
 }
 
-/// Araç sayfalarının ortak iskeleti.
+/// Araç sayfalarının ortak iskeleti. Adımlar başlığın sağında durur; alta yeni satır açmaz.
 struct ToolPage<Content: View>: View {
     let tool: Tool
+    var steps: [StepHint] = []
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            PageHeader(tool: tool)
+        VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
+            HStack(alignment: .top, spacing: 16) {
+                PageHeader(tool: tool)
+                if !steps.isEmpty {
+                    StepHints(steps: steps)
+                        .padding(.top, 4)
+                }
+            }
             content
         }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 28)
+        .padding(.horizontal, Theme.pageHorizontal)
+        .padding(.vertical, Theme.pageVertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Theme.windowBackground)
     }
 }
 
 struct DropZone: View {
     let title: String
+    var detail: String = "ya da tıklayıp seç"
     let allowsDirectories: Bool
     let allowsMultiple: Bool
     var shortcut: KeyEquivalent? = nil
     let onPick: ([URL]) -> Void
+
     @State private var isTargeted = false
+    @Environment(\.appAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 10)
+        let tint = Theme.accent(accent, scheme)
+        RoundedRectangle(cornerRadius: Theme.radiusCard)
             .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-            .foregroundStyle(isTargeted ? Color.accentColor : Color(nsColor: .separatorColor))
+            .foregroundStyle(isTargeted ? tint : Theme.separator)
             .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isTargeted ? Color.accentColor.opacity(0.08) : Color(nsColor: .controlBackgroundColor).opacity(0.35))
+                RoundedRectangle(cornerRadius: Theme.radiusCard)
+                    .fill(isTargeted ? tint.opacity(0.08) : Theme.cardFill.opacity(0.35))
             )
             .overlay {
                 VStack(spacing: 6) {
                     Image(systemName: "tray.and.arrow.down")
                         .font(.title2)
-                        .foregroundStyle(isTargeted ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(isTargeted ? tint : Theme.secondaryLabel)
                     Text(title)
-                    Text("ya da tıklayıp seç")
+                        .foregroundStyle(Theme.label)
+                        .multilineTextAlignment(.center)
+                    Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.secondaryLabel)
+                        .multilineTextAlignment(.center)
                 }
+                .padding(12)
             }
             .frame(minHeight: 110)
             .contentShape(Rectangle())
@@ -90,7 +117,7 @@ struct DropZone: View {
                 return true
             }
             .accessibilityLabel(title)
-            .accessibilityHint("Dosya seçmek için tıklayın veya bırakın")
+            .accessibilityHint(detail)
             .accessibilityAddTraits(.isButton)
             .background {
                 if let shortcut {
@@ -152,8 +179,9 @@ struct VolumeRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: removable ? "externaldrive.fill" : "externaldrive")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondaryLabel)
             Text(VolumeInfo.displayName(url))
+                .foregroundStyle(Theme.label)
                 .lineLimit(1)
                 .help(url.path)
             Spacer(minLength: 8)
@@ -162,14 +190,11 @@ struct VolumeRow: View {
             } else if let freeBytes {
                 Text(ByteFormat.string(freeBytes) + " boş")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryLabel)
             }
-            Button(action: onRemove) {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.secondary)
+            KaiIconButton(systemImage: "xmark.circle.fill", label: "Kaldır", helpText: "Bu hedefi listeden çıkarır. Diske yazılmış dosyaya dokunmaz.") {
+                onRemove()
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Kaldır")
         }
     }
 }
@@ -184,30 +209,18 @@ struct ProgressPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline)
+                Text(title).font(.headline).foregroundStyle(Theme.label)
                 Spacer()
                 Text(trailing)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryLabel)
                     .lineLimit(1)
             }
-            if let fraction {
-                GeometryReader { geo in
-                    let width = geo.size.width * min(1, max(0, fraction))
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color(nsColor: .separatorColor).opacity(0.45))
-                        Capsule().fill(Color.accentColor).frame(width: width)
-                    }
-                }
-                .frame(height: 8)
-                .accessibilityValue("\(Int((fraction * 100).rounded())) yüzde")
-            } else {
-                ProgressView()
-                    .controlSize(.small)
-            }
+            KaiProgress(fraction: fraction)
             if let currentFile {
                 Text(currentFile)
                     .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -219,10 +232,7 @@ struct ProgressPanel: View {
                 }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
+        .modifier(CardChrome())
     }
 }
 
@@ -256,10 +266,10 @@ struct StatusBadge: View {
 
     private var color: Color {
         switch kind {
-        case .ok: return .green
-        case .warn: return .orange
-        case .fail: return .red
-        case .neutral: return .secondary
+        case .ok: return Theme.statusOK
+        case .warn: return Theme.statusWarn
+        case .fail: return Theme.statusFail
+        case .neutral: return Theme.secondaryLabel
         }
     }
 }
@@ -273,16 +283,18 @@ struct EmptyState: View {
         VStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.title2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondaryLabel)
             Text(title)
+                .foregroundStyle(Theme.label)
             if let detail {
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryLabel)
                     .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 88)
+        .padding(8)
         .accessibilityElement(children: .combine)
     }
 }
