@@ -33,6 +33,7 @@ struct KaiToolkitApp: App {
             ContentView()
                 .environmentObject(settings)
                 .modifier(AccentTint(accent: settings.accent))
+                .preferredColorScheme(colorScheme)
                 .frame(minWidth: 1000, minHeight: 680)
         }
         .windowToolbarStyle(.unified)
@@ -41,6 +42,15 @@ struct KaiToolkitApp: App {
             SettingsView()
                 .environmentObject(settings)
                 .modifier(AccentTint(accent: settings.accent))
+                .preferredColorScheme(colorScheme)
+        }
+    }
+
+    private var colorScheme: ColorScheme? {
+        switch settings.appearance {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
         }
     }
 }

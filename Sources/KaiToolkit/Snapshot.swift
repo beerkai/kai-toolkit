@@ -9,9 +9,11 @@ final class SnapshotDirector: ObservableObject {
 
     let isActive: Bool
     @Published var tool: Tool = .offload
+    @Published var settingsTab: SettingsTab?
     let offload = OffloadModel()
     let convert = ConvertModel()
     let delivery = DeliveryModel()
+    let paperwork = PaperworkModel()
 
     private init() {
         let raw = ProcessInfo.processInfo.environment["KAITOOLKIT_SNAPSHOT_DIR"]?
@@ -32,10 +34,22 @@ final class SnapshotDirector: ObservableObject {
         ]
         let preset = TranscodePreset.builtIn[0]
         convert.presetID = preset.id
+        let running = ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/foto.heic"), state: .running(0.4), category: .image, targetID: "image-jpeg")
         convert.jobs = [
-            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/C0001.MP4"), state: .waiting, engine: .apple),
-            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/C0002.MOV"), state: .done(URL(fileURLWithPath: "/tmp/C0002_web.mp4")), engine: .apple)
+            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/C0001.MP4"), state: .waiting, category: .video, targetID: "h264-web"),
+            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/C0002.MOV"), state: .done(URL(fileURLWithPath: "/tmp/C0002_web.mp4")), category: .video, targetID: "h264-web"),
+            running,
+            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Belgeler/notlar.docx"), state: .waiting, category: .document, targetID: "doc-pdf")
         ]
+        convert.pendingStopID = running.id
+        convert.sessionFolder = URL(fileURLWithPath: "/Users/kai/Footage/Donusturulen", isDirectory: true)
+        paperwork.mode = .images
+        paperwork.items = [
+            PaperItem(url: URL(fileURLWithPath: "/Users/kai/Stills/kapak.heic")),
+            PaperItem(url: URL(fileURLWithPath: "/Users/kai/Stills/plan.png")),
+            PaperItem(url: URL(fileURLWithPath: "/Users/kai/Stills/renk.jpg"))
+        ]
+        paperwork.sessionFolder = convert.sessionFolder
         let info = MediaInfo(
             fileName: "reklam_web.mp4", container: "mp4", fileSize: 48_000_000, durationSeconds: 32,
             video: [VideoTrackInfo(codec: "avc1", width: 1920, height: 1080, frameRate: 25, bitRate: 8_000_000)],
@@ -107,11 +121,32 @@ enum Snapshot {
         try await shoot("proje", tool: .project, window: window, dir: dir) {}
         try await shoot("adlandir", tool: .rename, window: window, dir: dir) {}
         try await shoot("altyazi", tool: .subtitle, window: window, dir: dir) {}
+        try await shoot("belgelendirme", tool: .paperwork, window: window, dir: dir) {}
+        for tab in SettingsTab.allCases {
+            try await shootSettings(tab.rawValue, tab: tab, window: window, dir: dir)
+        }
+    }
+
+    @MainActor
+    private static func shootSettings(_ name: String, tab: SettingsTab, window: NSWindow, dir: URL) async throws {
+        let director = SnapshotDirector.shared
+        director.settingsTab = tab
+        for dark in [false, true] {
+            let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            NSApp.appearance = appearance
+            window.appearance = appearance
+            try await Task.sleep(nanoseconds: 700_000_000)
+            pump()
+            let suffix = dark ? "-dark" : ""
+            try write(window, to: dir.appendingPathComponent("ayarlar-\(name)\(suffix).png"))
+        }
+        director.settingsTab = nil
     }
 
     @MainActor
     private static func shoot(_ name: String, tool: Tool, window: NSWindow, dir: URL, prepare: () -> Void) async throws {
         prepare()
+        SnapshotDirector.shared.settingsTab = nil
         SnapshotDirector.shared.tool = tool
         for dark in [false, true] {
             let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

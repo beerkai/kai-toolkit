@@ -56,5 +56,8 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [x] **UI-10 — Kendi bileşen dili.** Buton, alan, menü, segment ve onay kutusu `UI/` altında; ölçü ve renk `Theme` jetonlarından.
 - [x] **UI-11 — Kullanıcı dostu tur.** Adım ipuçları, devre dışı nedeni, onay, bitmiş ekranda hedef ekleme gizli, boyutlar `1,2 GB`.
 - [x] **UI-12 — Kuyruktan kaldır.** Bekleyen, biten ve hatalı satır onay olmadan çıkar. Çalışan satır onay ister; süreç durur, yarım çıktı silinir, kaynak kalır.
+- [x] **UI-13 — Ayarlar.** ⌘, ve kenar çubuğu. Genel, Yedekleme, Dönüştürme, Araçlar, Görünüm.
+- [x] **UI-14 — Her şey dönüştürücü.** Görsel, belge ve karışık kuyruk. WebP yoksa dürüst not.
+- [x] **UI-15 — Belgelendirme.** Görsellerden PDF, sayfa görseli, birleştirme, belge ↔ PDF.
 - [ ] **TASK-L1** — İngilizce yerelleştirme (String Catalog).
 - [ ] **TASK-U1** — Güncelleme kontrolü (GitHub Releases, KaiLabel'daki `UpdateProbe` gibi).

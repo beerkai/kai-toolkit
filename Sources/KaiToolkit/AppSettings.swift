@@ -32,6 +32,48 @@ final class AppSettings: ObservableObject {
     @Published var lastOutputFolder: String {
         didSet { Self.store(lastOutputFolder, forKey: Key.lastOutputFolder) }
     }
+    @Published var imageQuality: Double {
+        didSet { Self.store(imageQuality, forKey: Key.imageQuality) }
+    }
+    @Published var imageLongEdge: Int {
+        didSet { Self.store(imageLongEdge, forKey: Key.imageLongEdge) }
+    }
+    @Published var imagePercent: Int {
+        didSet { Self.store(imagePercent, forKey: Key.imagePercent) }
+    }
+    @Published var imageResizeRaw: String {
+        didSet { Self.store(imageResizeRaw, forKey: Key.imageResize) }
+    }
+    @Published var keepImageMetadata: Bool {
+        didSet { Self.store(keepImageMetadata, forKey: Key.keepMetadata) }
+    }
+    @Published var pdfPageRaw: String {
+        didSet { Self.store(pdfPageRaw, forKey: Key.pdfPage) }
+    }
+    @Published var pdfMargin: Double {
+        didSet { Self.store(pdfMargin, forKey: Key.pdfMargin) }
+    }
+    @Published var pdfDPI: Int {
+        didSet { Self.store(pdfDPI, forKey: Key.pdfDPI) }
+    }
+    @Published var parallelJobs: Int {
+        didSet { Self.store(SettingsRules.clampParallel(parallelJobs), forKey: Key.parallel) }
+    }
+    @Published var notifyOnFinish: Bool {
+        didSet { Self.store(notifyOnFinish, forKey: Key.notify) }
+    }
+    @Published var soundOnFinish: Bool {
+        didSet { Self.store(soundOnFinish, forKey: Key.sound) }
+    }
+    @Published var checkForUpdates: Bool {
+        didSet { Self.store(checkForUpdates, forKey: Key.updates) }
+    }
+    @Published var appearanceRaw: String {
+        didSet { Self.store(appearanceRaw, forKey: Key.appearance) }
+    }
+    @Published var defaultPresetID: String {
+        didSet { Self.store(defaultPresetID, forKey: Key.defaultPreset) }
+    }
     @Published var accentRaw: String {
         didSet { Self.store(accentRaw, forKey: Key.accent) }
     }
@@ -63,6 +105,25 @@ final class AppSettings: ObservableObject {
         return lastOutputFolder.isEmpty ? nil : URL(fileURLWithPath: lastOutputFolder, isDirectory: true)
     }
 
+    var appearance: AppearanceChoice {
+        get { AppearanceChoice(rawValue: appearanceRaw) ?? .system }
+        set { appearanceRaw = newValue.rawValue }
+    }
+
+    var imageOptions: ImageExportOptions {
+        let resize: ImageResize
+        switch imageResizeRaw {
+        case "longEdge": resize = .longEdge(max(1, imageLongEdge))
+        case "percent": resize = .percent(SettingsRules.clampPercent(imagePercent))
+        default: resize = .original
+        }
+        return ImageExportOptions(resize: resize, quality: SettingsRules.clampQuality(imageQuality), keepMetadata: keepImageMetadata)
+    }
+
+    var pdfPlan: PDFBuildPlan {
+        PDFBuildPlan(page: PDFPageBox(rawValue: pdfPageRaw) ?? .a4, marginPoints: pdfMargin, dpi: pdfDPI)
+    }
+
     func rememberOutputFolder(_ url: URL) {
         lastOutputFolder = url.path
         let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
@@ -79,6 +140,20 @@ final class AppSettings: ObservableObject {
         outputNextToSource = Self.bool(defaults, Key.outputNextToSource, default: true)
         outputFolderPolicyRaw = defaults.string(forKey: Key.outputFolderPolicy) ?? OutputFolderPolicy.lastChosen.rawValue
         lastOutputFolder = defaults.string(forKey: Key.lastOutputFolder) ?? ""
+        imageQuality = defaults.object(forKey: Key.imageQuality) == nil ? 0.85 : defaults.double(forKey: Key.imageQuality)
+        imageLongEdge = defaults.object(forKey: Key.imageLongEdge) == nil ? 0 : defaults.integer(forKey: Key.imageLongEdge)
+        imagePercent = defaults.object(forKey: Key.imagePercent) == nil ? 100 : defaults.integer(forKey: Key.imagePercent)
+        imageResizeRaw = defaults.string(forKey: Key.imageResize) ?? "original"
+        keepImageMetadata = Self.bool(defaults, Key.keepMetadata, default: true)
+        pdfPageRaw = defaults.string(forKey: Key.pdfPage) ?? PDFPageBox.a4.rawValue
+        pdfMargin = defaults.object(forKey: Key.pdfMargin) == nil ? 36 : defaults.double(forKey: Key.pdfMargin)
+        pdfDPI = defaults.object(forKey: Key.pdfDPI) == nil ? 150 : defaults.integer(forKey: Key.pdfDPI)
+        parallelJobs = SettingsRules.clampParallel(defaults.object(forKey: Key.parallel) == nil ? 1 : defaults.integer(forKey: Key.parallel))
+        notifyOnFinish = Self.bool(defaults, Key.notify, default: true)
+        soundOnFinish = Self.bool(defaults, Key.sound, default: false)
+        checkForUpdates = Self.bool(defaults, Key.updates, default: false)
+        appearanceRaw = defaults.string(forKey: Key.appearance) ?? AppearanceChoice.system.rawValue
+        defaultPresetID = defaults.string(forKey: Key.defaultPreset) ?? "h264-web"
         accentRaw = defaults.string(forKey: Key.accent) ?? AppAccent.system.rawValue
     }
 
@@ -92,6 +167,20 @@ final class AppSettings: ObservableObject {
         static let outputFolderPolicy = "convert.outputFolderPolicy"
         static let lastOutputFolder = "convert.lastOutputFolder"
         static let folderBookmark = "convert.folderBookmark"
+        static let imageQuality = "convert.imageQuality"
+        static let imageLongEdge = "convert.imageLongEdge"
+        static let imagePercent = "convert.imagePercent"
+        static let imageResize = "convert.imageResize"
+        static let keepMetadata = "convert.keepMetadata"
+        static let pdfPage = "paper.pdfPage"
+        static let pdfMargin = "paper.pdfMargin"
+        static let pdfDPI = "paper.pdfDPI"
+        static let parallel = "convert.parallelJobs"
+        static let notify = "work.notify"
+        static let sound = "work.sound"
+        static let updates = "general.checkUpdates"
+        static let appearance = "appearance.mode"
+        static let defaultPreset = "convert.defaultPreset"
         static let accent = "appearance.accent"
     }
 
@@ -106,7 +195,7 @@ final class AppSettings: ObservableObject {
 }
 
 enum Tool: String, CaseIterable, Identifiable {
-    case offload, convert, delivery, project, rename, subtitle
+    case offload, convert, delivery, project, rename, subtitle, paperwork
 
     var id: String { rawValue }
 
@@ -118,6 +207,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .project: return "Proje Kur"
         case .rename: return "Yeniden Adlandır"
         case .subtitle: return "Altyazı"
+        case .paperwork: return "Belgelendirme"
         }
     }
 
@@ -129,6 +219,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .project: return "Standart klasör yapısını oluştur"
         case .rename: return "Footage'ı toplu adlandır"
         case .subtitle: return "Konuşmadan SRT üret"
+        case .paperwork: return "PDF ve belge işleri"
         }
     }
 
@@ -140,6 +231,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .project: return "folder.badge.plus"
         case .rename: return "character.cursor.ibeam"
         case .subtitle: return "captions.bubble"
+        case .paperwork: return "doc.richtext"
         }
     }
 }

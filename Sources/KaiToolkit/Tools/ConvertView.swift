@@ -12,10 +12,23 @@ struct ConvertJob: Identifiable {
         case failed(String)
     }
 
-    let id = UUID()
+    let id: UUID
     let input: URL
-    var state: State = .waiting
+    var category: ConvertCategory
+    var targetID: String
+    var state: State
     var engine: TranscodeEngine?
+
+    init(id: UUID = UUID(), input: URL, state: State = .waiting, engine: TranscodeEngine? = nil,
+         category: ConvertCategory? = nil, targetID: String? = nil) {
+        self.id = id
+        self.input = input
+        self.state = state
+        self.engine = engine
+        let detected = category ?? ConvertCategory.detect(fileExtension: input.pathExtension)
+        self.category = detected
+        self.targetID = targetID ?? ConvertCatalog.defaultTargetID(for: detected, webpWritable: true) ?? ""
+    }
 }
 
 @MainActor
@@ -37,20 +50,43 @@ final class ConvertModel: ObservableObject {
 
     func add(_ urls: [URL]) {
         for url in urls where !jobs.contains(where: { $0.input == url }) {
-            jobs.append(ConvertJob(input: url))
+            jobs.append(ConvertJob(input: url, targetID: defaultTarget(for: url)))
         }
+    }
+
+    func setTarget(_ id: UUID, _ targetID: String) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].targetID = targetID
+    }
+
+    private func defaultTarget(for url: URL) -> String? {
+        let category = ConvertCategory.detect(fileExtension: url.pathExtension)
+        if category == .video || category == .audio { return presetID }
+        return ConvertCatalog.defaultTargetID(for: category, webpWritable: webpAllowed)
+    }
+
+    var webpAllowed: Bool { ImageFileConverter.canWriteWebP() || ToolLocator.ffmpeg != nil }
+
+    func targets(for job: ConvertJob) -> [ConvertTarget] {
+        ConvertCatalog.targets(for: job.category, webpWritable: webpAllowed)
     }
 
     func decision(for job: ConvertJob, preference: EnginePreference) -> EngineSelector.Decision {
-        EngineSelector.decide(inputExtension: job.input.pathExtension, preset: preset,
-                              preference: preference, ffmpegAvailable: ffmpegInstalled)
+        let chosen = TranscodePreset.builtIn.first { $0.id == job.targetID } ?? preset
+        return EngineSelector.decide(inputExtension: job.input.pathExtension, preset: chosen,
+                                     preference: preference, ffmpegAvailable: ffmpegInstalled)
     }
 
     func needsFFmpeg(preference: EnginePreference) -> Bool {
-        jobs.contains {
-            if case .needsFFmpeg = decision(for: $0, preference: preference) { return true }
+        jobs.contains { job in
+            guard job.category == .video || job.category == .audio else { return false }
+            if case .needsFFmpeg = decision(for: job, preference: preference) { return true }
             return false
         }
+    }
+
+    var needsLibreOffice: Bool {
+        jobs.contains { ConvertCatalog.needsLibreOffice(fileExtension: $0.input.pathExtension) && LibreOfficeLocator.soffice == nil }
     }
 
     func installFFmpeg() {
@@ -97,6 +133,13 @@ final class ConvertModel: ObservableObject {
     func cancelStopPrompt() { pendingStopID = nil }
 
     func start(preference: EnginePreference, settings: AppSettings) {
+        if settings.outputFolderPolicy == .askEachTime && sessionFolder == nil {
+            pickDestination(settings: settings)
+            guard sessionFolder != nil else {
+                message = "Hedef klasör seçilmedi. Dönüştürme başlamadı. Kaynak dosyalar duruyor."
+                return
+            }
+        }
         isRunning = true
         WorkSession.shared.begin("Dönüştürme sürüyor, iptal edilsin mi?") { [weak self] in self?.cancel() }
         task = Task { @MainActor in
@@ -114,7 +157,7 @@ final class ConvertModel: ObservableObject {
             self.isRunning = false
             WorkSession.shared.end()
             RecentJobs.shared.record(tool: "Dönüştür", summary: "\(self.doneCount) dosya hazır", succeeded: self.doneCount > 0)
-            Notifier.post(title: "Dönüştürme bitti", body: "\(self.doneCount) dosya hazır")
+            self.finishNotice(settings: settings, title: "Dönüştürme bitti", body: "\(self.doneCount) dosya hazır")
         }
     }
 
@@ -151,13 +194,22 @@ final class ConvertModel: ObservableObject {
 
     private func convert(_ id: UUID, preference: EnginePreference, settings: AppSettings) async {
         guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].state == .waiting else { return }
-        let preset = self.preset
         let input = jobs[index].input
+        let preset = TranscodePreset.builtIn.first { $0.id == jobs[index].targetID } ?? self.preset
         let directory: URL
         do {
             directory = try preparedFolder(for: input, settings: settings)
         } catch {
             setFailed(id, error.localizedDescription)
+            return
+        }
+        let job = jobs[index]
+        if job.category == .image || job.category == .document || job.category == .pdf {
+            await convertFile(id, job: job, directory: directory, settings: settings)
+            return
+        }
+        if job.category == .unknown {
+            setFailed(id, "Bu dosya türü dönüştürülemiyor.")
             return
         }
         let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
@@ -168,7 +220,7 @@ final class ConvertModel: ObservableObject {
         let output = directory.appendingPathComponent(
             OutputNaming.uniqueCopy(stem: parts.stem, ext: parts.ext, existing: reserved)
         )
-        switch decision(for: jobs[index], preference: preference) {
+        switch decision(for: job, preference: preference) {
         case .use(.apple):
             jobs[index].engine = .apple
             jobs[index].state = .running(0)
@@ -198,6 +250,65 @@ final class ConvertModel: ObservableObject {
         case .unsupported(let reason):
             jobs[index].state = .failed(reason)
         }
+    }
+
+    private func convertFile(_ id: UUID, job: ConvertJob, directory: URL, settings: AppSettings) async {
+        guard let target = ConvertCatalog.target(id: job.targetID, webpWritable: webpAllowed) else {
+            setFailed(id, "Bu dosya için uygun hedef biçim yok.")
+            return
+        }
+        if ConvertCatalog.needsLibreOffice(fileExtension: job.input.pathExtension), LibreOfficeLocator.soffice == nil {
+            setFailed(id, "LibreOffice gerekli – indir. Ayarlar → Araçlar.")
+            return
+        }
+        var reserved = Set((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
+        reserved.insert(job.input.lastPathComponent)
+        let stem = FileNameParts.split(job.input.lastPathComponent).stem
+        let output = directory.appendingPathComponent(
+            OutputNaming.uniqueCopy(stem: stem, ext: target.fileExtension, existing: reserved)
+        )
+        markRunning(id)
+        do {
+            switch job.category {
+            case .image:
+                if target.id == "image-webp", !ImageFileConverter.canWriteWebP(), let ffmpeg = ToolLocator.ffmpeg {
+                    try await runFFmpegImage(ffmpeg, input: job.input, output: output, settings: settings)
+                } else if target.id == "image-pdf" {
+                    try PDFComposer.imagesToPDF(files: [job.input], output: output, plan: settings.pdfPlan)
+                } else {
+                    try ImageFileConverter.convert(input: job.input, output: output, options: settings.imageOptions)
+                }
+                setDone(id, output)
+            case .pdf:
+                let pages = try PDFComposer.exportPages(pdf: job.input, folder: directory, format: target.fileExtension, plan: settings.pdfPlan, existing: &reserved)
+                setDone(id, pages[0])
+            case .document:
+                try DocumentFileConverter.convert(input: job.input, output: output)
+                setDone(id, output)
+            default:
+                setFailed(id, "Bu dosya türü dönüştürülemiyor.")
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: output)
+            setFailed(id, cancelledMessage(error))
+        }
+    }
+
+    private func runFFmpegImage(_ ffmpeg: URL, input: URL, output: URL, settings: AppSettings) async throws {
+        let process = Process()
+        process.executableURL = ffmpeg
+        let quality = Int((1 - settings.imageQuality) * 100)
+        process.arguments = ["-y", "-i", input.path, "-c:v", "libwebp", "-quality", "\(max(1, 100 - quality))", output.path]
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw ImageFileConverter.Failure.cannotWrite
+        }
+    }
+
+    private func markRunning(_ id: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].state = .running(nil)
     }
 
     private func setProgress(_ id: UUID, _ fraction: Double?) {
@@ -252,6 +363,11 @@ final class ConvertModel: ObservableObject {
         return folder
     }
 
+    private func finishNotice(settings: AppSettings, title: String, body: String) {
+        if settings.notifyOnFinish { Notifier.post(title: title, body: body) }
+        if settings.soundOnFinish { NSSound.beep() }
+    }
+
     func cancel() {
         task?.cancel()
         for job in jobTasks.values { job.cancel() }
@@ -285,7 +401,7 @@ struct ConvertView: View {
 
     var body: some View {
         ToolPage(tool: .convert, steps: steps) {
-            DropZone(title: "Video ya da ses dosyalarını bırak", detail: "Birden fazla dosya seçebilirsiniz. Kaynağın üzerine yazılmaz.",
+            DropZone(title: "Dosya bırak", detail: "Video, ses, görsel veya belge. Karışık kuyruk olur. Kaynak silinmez.",
                      allowsDirectories: false, allowsMultiple: true, shortcut: "o") {
                 model.add($0)
             }
@@ -318,6 +434,17 @@ struct ConvertView: View {
             if model.needsFFmpeg(preference: settings.enginePreference) && !model.ffmpegInstalled {
                 ffmpegBanner
             }
+            if model.needsLibreOffice {
+                NoticeBanner(text: "LibreOffice gerekli – indir. Hesap tablosu ve sunum Ayarlar → Araçlar'dan kurulur. Dosya repoya girmez.", kind: .warn)
+            }
+            if model.jobs.contains(where: { $0.category == .image }) {
+                imageOptions
+            }
+            if model.jobs.contains(where: { $0.category == .document }) {
+                Text(ConvertCatalog.documentLimitNote)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryLabel)
+            }
 
             if model.jobs.isEmpty {
                 EmptyState(symbol: "film.stack", title: "Kuyruk boş", detail: "1. Dosya bırakın. 2. Formatı seçin. 3. Dönüştür'e basın.")
@@ -329,8 +456,26 @@ struct ConvertView: View {
                             model.dismiss(job.id)
                         }
                     }
-                    TableColumn("Format") { (_: ConvertJob) in
-                        Text(model.preset.name).lineLimit(1)
+                    TableColumn("Tür") { (job: ConvertJob) in
+                        Text(job.category.title)
+                    }
+                    TableColumn("Hedef") { (job: ConvertJob) in
+                        let options = model.targets(for: job)
+                        if options.isEmpty {
+                            Text("—").foregroundStyle(Theme.secondaryLabel)
+                        } else {
+                            Picker("Hedef", selection: Binding(
+                                get: { job.targetID },
+                                set: { model.setTarget(job.id, $0) }
+                            )) {
+                                ForEach(options) { target in
+                                    Text(target.title).tag(target.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .disabled(model.isRunning)
+                        }
                     }
                     TableColumn("Motor") { (job: ConvertJob) in
                         engineBadge(job)
@@ -411,13 +556,46 @@ struct ConvertView: View {
 
     private var blockedReason: String? {
         if model.isRunning { return nil }
-        if model.jobs.isEmpty { return "1. Dosya: video veya ses bırakın. Kaynağın üzerine yazılmaz." }
+        if model.jobs.isEmpty { return "1. Dosya bırakın. Video, ses, görsel ve belge aynı kuyrukta durur." }
         if model.needsFFmpeg(preference: settings.enginePreference) && !model.ffmpegInstalled {
             return "Bu format FFmpeg ister. İndirme bitmeden Dönüştür açılmaz."
         }
         let waiting = model.jobs.contains { $0.state == .waiting }
         if !waiting { return "Bekleyen dosya yok. Yeni dosya bırakın veya listeyi temizleyin." }
         return nil
+    }
+
+    private var imageOptions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Görsel")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.secondaryLabel)
+            HStack(spacing: 12) {
+                KaiSegmentPicker(
+                    label: "Boyut",
+                    selection: $settings.imageResizeRaw,
+                    options: [
+                        KaiChoice(value: "original", title: "Özgün"),
+                        KaiChoice(value: "longEdge", title: "Uzun kenar"),
+                        KaiChoice(value: "percent", title: "Yüzde")
+                    ]
+                )
+                if settings.imageResizeRaw == "longEdge" {
+                    KaiStepper(label: "Piksel", value: $settings.imageLongEdge, range: 0...8000)
+                }
+                if settings.imageResizeRaw == "percent" {
+                    KaiStepper(label: "Yüzde", value: $settings.imagePercent, range: 1...400)
+                }
+            }
+            KaiCheckbox(title: "Metadata'yı koru", helpText: "Kapalıysa konum ve kamera bilgisi yazılmaz.", isOn: $settings.keepImageMetadata)
+            if !ImageFileConverter.canWriteWebP() {
+                Text(ToolLocator.ffmpeg == nil
+                     ? "WebP yazma bu macOS ImageIO'da yok. FFmpeg kurulursa WebP onunla yazılır."
+                     : "WebP, ImageIO yazamadığı için FFmpeg ile yazılır.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryLabel)
+            }
+        }
     }
 
     private var ffmpegBanner: some View {

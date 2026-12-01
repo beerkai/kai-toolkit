@@ -27,20 +27,36 @@ struct ContentView: View {
                     }
                 }
                 .listStyle(.sidebar)
+                Button {
+                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                } label: {
+                    Label("Ayarlar", systemImage: "gearshape")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .help("Ayarlar (⌘,)")
                 sidebarFooter
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
-            switch toolSelection.wrappedValue ?? .offload {
-            case .offload:
-                OffloadView(model: snapshot.isActive ? snapshot.offload : OffloadModel())
-            case .convert:
-                ConvertView(model: snapshot.isActive ? snapshot.convert : ConvertModel())
-            case .delivery:
-                DeliveryView(model: snapshot.isActive ? snapshot.delivery : DeliveryModel())
-            case .project: ProjectView()
-            case .rename: RenameView()
-            case .subtitle: SubtitleView()
+            if snapshot.isActive, let tab = snapshot.settingsTab {
+                SettingsPane(tab: Binding(get: { tab }, set: { snapshot.settingsTab = $0 }))
+            } else {
+                switch toolSelection.wrappedValue ?? .offload {
+                case .offload:
+                    OffloadView(model: snapshot.isActive ? snapshot.offload : OffloadModel())
+                case .convert:
+                    ConvertView(model: snapshot.isActive ? snapshot.convert : ConvertModel())
+                case .delivery:
+                    DeliveryView(model: snapshot.isActive ? snapshot.delivery : DeliveryModel())
+                case .project: ProjectView()
+                case .rename: RenameView()
+                case .subtitle: SubtitleView()
+                case .paperwork:
+                    PaperworkView(model: snapshot.isActive ? snapshot.paperwork : nil)
+                }
             }
         }
         .background { toolShortcuts }

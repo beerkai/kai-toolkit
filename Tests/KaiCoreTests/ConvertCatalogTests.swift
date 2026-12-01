@@ -69,5 +69,9 @@ final class ConvertCatalogTests: XCTestCase {
         XCTAssertEqual(SettingsRules.clampQuality(2), 1)
         XCTAssertEqual(SettingsRules.clampLongEdge(-3), 0)
         XCTAssertEqual(SettingsRules.clampPercent(0), 1)
+        XCTAssertTrue(VersionCompare.isNewer("v0.2.0", than: "0.1.9"))
+        XCTAssertFalse(VersionCompare.isNewer("0.1.0", than: "0.1.0"))
+        XCTAssertEqual(PDFBuildPlan(page: .a4, marginPoints: 36, dpi: 150).clampedDPI, 150)
+        XCTAssertEqual(PDFBuildPlan(dpi: 10).clampedDPI, 72)
     }
 }
