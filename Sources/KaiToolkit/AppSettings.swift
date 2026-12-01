@@ -214,7 +214,7 @@ enum Tool: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .offload: return "Kartı çoklu diske doğrulayarak kopyala"
-        case .convert: return "Video ve ses formatı değiştir"
+        case .convert: return "Video, ses, görsel ve belge dönüştür"
         case .delivery: return "Export'u şartnameye göre kontrol et"
         case .project: return "Standart klasör yapısını oluştur"
         case .rename: return "Footage'ı toplu adlandır"
