@@ -31,8 +31,7 @@ public enum MediaProbe {
         var audio: [AudioTrackInfo] = []
         for track in tracks {
             let formats = (try? await track.load(.formatDescriptions)) ?? []
-            let mediaType = try await track.load(.mediaType)
-            switch mediaType {
+            switch track.mediaType {
             case .video:
                 let natural = (try? await track.load(.naturalSize)) ?? .zero
                 let transform = (try? await track.load(.preferredTransform)) ?? .identity

@@ -15,9 +15,18 @@ if [[ "$(uname)" == "Darwin" ]]; then
   bash scripts/make-icon.sh
 fi
 
-echo "▶︎ Universal (arm64 + x86_64) release derleniyor…"
-swift build -c release --arch arm64 --arch x86_64
-BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+# Tek komutta iki --arch, argmax-oss-swift'in aynı hedefe bakan iki CLI ürününde
+# SwiftPM 6.1'i "duplicate key ArgmaxCLI" ile düşürüyor. Mimariler ayrı derlenir.
+echo "▶︎ arm64 release derleniyor…"
+swift build -c release --arch arm64
+echo "▶︎ x86_64 release derleniyor…"
+swift build -c release --arch x86_64
+ARM="$(swift build -c release --arch arm64 --show-bin-path)"
+X64="$(swift build -c release --arch x86_64 --show-bin-path)"
+BIN_DIR="$(mktemp -d)"
+lipo -create "$ARM/$NAME" "$X64/$NAME" -output "$BIN_DIR/$NAME"
+chmod +x "$BIN_DIR/$NAME"
+find "$ARM" -maxdepth 1 -name "*.bundle" -exec cp -R {} "$BIN_DIR/" \;
 
 echo "▶︎ .app paketi oluşturuluyor…"
 rm -rf dist
