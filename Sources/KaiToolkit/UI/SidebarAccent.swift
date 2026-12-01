@@ -1,0 +1,53 @@
+import AppKit
+import SwiftUI
+
+/// Kenar çubuğu seçimi sistem vurgu rengini kullanır. Kai kırmızısındayken
+/// sistem pill'i kapatılır; satır kendi kırmızı zeminini çizer.
+struct SidebarSystemHighlight: NSViewRepresentable {
+    var usesKaiRed: Bool
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        let kai = usesKaiRed
+        DispatchQueue.main.async {
+            guard let root = nsView.window?.contentView else { return }
+            for outline in outlines(in: root) {
+                outline.selectionHighlightStyle = kai ? .none : .sourceList
+            }
+        }
+    }
+
+    private func outlines(in view: NSView) -> [NSOutlineView] {
+        var found: [NSOutlineView] = []
+        if let outline = view as? NSOutlineView { found.append(outline) }
+        for child in view.subviews { found.append(contentsOf: outlines(in: child)) }
+        return found
+    }
+}
+
+struct SidebarToolRow: View {
+    let tool: Tool
+    let selected: Bool
+    let accent: AppAccent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let kai = accent == .kaiRed && selected
+        Label(tool.title, systemImage: tool.symbol)
+            .foregroundStyle(kai ? Color.white : Color.primary)
+            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if kai {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Theme.accent(.kaiRed, scheme))
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+    }
+}

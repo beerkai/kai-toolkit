@@ -7,6 +7,8 @@ struct ContentView: View {
     @State private var ffmpegReady = false
     @ObservedObject private var recent = RecentJobs.shared
     @ObservedObject private var snapshot = SnapshotDirector.shared
+    @Environment(\.appAccent) private var accent
+    @Environment(\.colorScheme) private var colorScheme
 
     private var toolSelection: Binding<Tool?> {
         if snapshot.isActive {
@@ -21,12 +23,18 @@ struct ContentView: View {
                 List(selection: toolSelection) {
                     Section("ARAÇLAR") {
                         ForEach(Tool.allCases) { tool in
-                            Label(tool.title, systemImage: tool.symbol)
-                                .tag(tool)
+                            SidebarToolRow(
+                                tool: tool,
+                                selected: toolSelection.wrappedValue == tool,
+                                accent: accent
+                            )
+                            .tag(tool)
                         }
                     }
                 }
                 .listStyle(.sidebar)
+                .tint(Theme.accent(accent, colorScheme))
+                .background(SidebarSystemHighlight(usesKaiRed: accent == .kaiRed))
                 Button {
                     NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
                 } label: {
