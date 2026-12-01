@@ -264,6 +264,29 @@ struct StatusBadge: View {
     }
 }
 
+struct EmptyState: View {
+    let symbol: String
+    let title: String
+    var detail: String? = nil
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(.secondary)
+            Text(title)
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 88)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 func revealInFinder(_ url: URL) {
     NSWorkspace.shared.activateFileViewerSelecting([url])
 }

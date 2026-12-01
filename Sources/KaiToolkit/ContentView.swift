@@ -5,6 +5,7 @@ import ToolsKit
 struct ContentView: View {
     @State private var selection: Tool? = .offload
     @State private var ffmpegReady = false
+    @ObservedObject private var recent = RecentJobs.shared
 
     var body: some View {
         NavigationSplitView {
@@ -39,7 +40,18 @@ struct ContentView: View {
     }
 
     private var sidebarFooter: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
+            if !recent.items.isEmpty {
+                Text("SON İŞLER")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(recent.items.prefix(3)) { job in
+                    Label(job.summary, systemImage: job.succeeded ? "checkmark.circle" : "exclamationmark.circle")
+                        .font(.caption2)
+                        .lineLimit(1)
+                        .help("\(job.tool) · \(job.summary)")
+                }
+            }
             Text("v\(AppInfo.version)")
             Label(ffmpegReady ? "FFmpeg hazır" : "FFmpeg yok",
                   systemImage: ffmpegReady ? "checkmark.circle" : "circle.dashed")

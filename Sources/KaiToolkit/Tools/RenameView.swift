@@ -67,9 +67,7 @@ struct RenameView: View {
             let items = plan
             SectionCard(title: "Önizleme") {
                 if rows.isEmpty {
-                    Text("Yeniden adlandırılacak dosya yok.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
+                    EmptyState(symbol: "character.cursor.ibeam", title: "Dosya yok", detail: "Yeniden adlandırılacak dosyaları bırak.")
                 } else {
                     Table(items.enumerated().map { RenamePlanRow(id: $0.offset, item: $0.element) }) {
                         TableColumn("Şimdiki ad") { (row: RenamePlanRow) in Text(row.item.originalName) }
@@ -126,9 +124,11 @@ struct RenameView: View {
                 try? log.write(to: folder.appendingPathComponent(".kai-rename-undo.csv"), atomically: true, encoding: .utf8)
             }
             message = "\(done) dosya yeniden adlandırıldı. Geri alma kaydı klasöre yazıldı."
+            RecentJobs.shared.record(tool: "Yeniden Adlandır", summary: "\(done) dosya", succeeded: true)
             rows.removeAll()
         } catch {
             message = "Hata: \(error.localizedDescription). Yarım kalan adlar \".kai-rename-\" ile başlar; geri alma kaydına bak."
+            RecentJobs.shared.record(tool: "Yeniden Adlandır", summary: error.localizedDescription, succeeded: false)
         }
     }
 }

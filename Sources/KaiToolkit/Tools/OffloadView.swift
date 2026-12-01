@@ -89,6 +89,7 @@ final class OffloadModel: ObservableObject {
         report = nil
         errorMessage = nil
         isRunning = true
+        WorkSession.shared.begin("Yedekleme sürüyor, iptal edilsin mi?") { [weak self] in self?.cancel() }
         task = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let result = try await engine.run { update in
@@ -97,18 +98,28 @@ final class OffloadModel: ObservableObject {
                 await MainActor.run {
                     self?.report = result
                     self?.isRunning = false
+                    WorkSession.shared.end()
+                    RecentJobs.shared.record(
+                        tool: "Kart Yedekle",
+                        summary: result.isSafeToFormat ? "\(result.settings.cardLabel) güvenli" : "\(result.failedCount) dosyada sorun",
+                        succeeded: result.isSafeToFormat
+                    )
                     Notifier.post(title: result.isSafeToFormat ? "Yedek doğrulandı" : "Yedekte sorun var",
                                   body: "\(result.settings.cardLabel): \(result.results.count) dosya")
                 }
             } catch is CancellationError {
                 await MainActor.run {
                     self?.isRunning = false
-                    self?.errorMessage = "İptal edildi."
+                    self?.errorMessage = "İptal edildi. Yarım kopyalar silindi."
+                    WorkSession.shared.end()
+                    RecentJobs.shared.record(tool: "Kart Yedekle", summary: "İptal edildi", succeeded: false)
                 }
             } catch {
                 await MainActor.run {
                     self?.isRunning = false
                     self?.errorMessage = error.localizedDescription
+                    WorkSession.shared.end()
+                    RecentJobs.shared.record(tool: "Kart Yedekle", summary: error.localizedDescription, succeeded: false)
                 }
             }
         }

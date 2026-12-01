@@ -30,6 +30,7 @@ final class DeliveryModel: ObservableObject {
         error = nil
         verdict = nil
         let spec = self.spec
+        WorkSession.shared.begin("Kontrol sürüyor, iptal edilsin mi?") { [weak self] in self?.task?.cancel() }
         task = Task {
             do {
                 status = "Dosya inceleniyor…"
@@ -43,12 +44,16 @@ final class DeliveryModel: ObservableObject {
                 }
                 self.info = info
                 verdict = DeliveryChecker.check(info, against: spec)
+                RecentJobs.shared.record(tool: "Teslim Kontrol", summary: verdict?.summary ?? "Bitti", succeeded: verdict?.hasFailures == false)
             } catch is CancellationError {
+                RecentJobs.shared.record(tool: "Teslim Kontrol", summary: "İptal edildi", succeeded: false)
             } catch {
                 self.error = error.localizedDescription
+                RecentJobs.shared.record(tool: "Teslim Kontrol", summary: error.localizedDescription, succeeded: false)
             }
             status = nil
             loudnessProgress = nil
+            WorkSession.shared.end()
         }
     }
 

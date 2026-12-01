@@ -91,6 +91,7 @@ struct ProjectView: View {
         if fm.fileExists(atPath: root.path) {
             created = nil
             message = "\(p.rootName) zaten var; üzerine yazılmadı."
+            RecentJobs.shared.record(tool: "Proje Kur", summary: "\(p.rootName) zaten var", succeeded: false)
             return
         }
         do {
@@ -100,9 +101,11 @@ struct ProjectView: View {
             }
             created = root
             message = "\(p.folders.count + 1) klasör oluşturuldu."
+            RecentJobs.shared.record(tool: "Proje Kur", summary: p.rootName, succeeded: true)
         } catch {
             created = nil
             message = error.localizedDescription
+            RecentJobs.shared.record(tool: "Proje Kur", summary: error.localizedDescription, succeeded: false)
         }
     }
 }

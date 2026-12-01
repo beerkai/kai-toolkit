@@ -73,6 +73,7 @@ final class ConvertModel: ObservableObject {
 
     func start(preference: EnginePreference) {
         isRunning = true
+        WorkSession.shared.begin("Dönüştürme sürüyor, iptal edilsin mi?") { [weak self] in self?.cancel() }
         let preset = self.preset
         task = Task {
             for index in jobs.indices {
@@ -116,6 +117,8 @@ final class ConvertModel: ObservableObject {
                 }
             }
             isRunning = false
+            WorkSession.shared.end()
+            RecentJobs.shared.record(tool: "Dönüştür", summary: "\(doneCount) dosya hazır", succeeded: doneCount > 0)
             Notifier.post(title: "Dönüştürme bitti", body: "\(doneCount) dosya hazır")
         }
     }
@@ -169,10 +172,7 @@ struct ConvertView: View {
             }
 
             if model.jobs.isEmpty {
-                Text("Kuyruk boş. Dönüştürülecek dosyaları bırak.")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 120, alignment: .center)
+                EmptyState(symbol: "film.stack", title: "Kuyruk boş", detail: "Dönüştürülecek video ya da ses dosyalarını bırak.")
             } else {
                 Table(model.jobs) {
                     TableColumn("Dosya") { (job: ConvertJob) in
