@@ -27,7 +27,10 @@ final class ConvertModel: ObservableObject {
     @Published var installing = false
     @Published var installFraction: Double?
     @Published var message: String?
+    @Published var pendingStopID: UUID?
     private var task: Task<Void, Never>?
+    private var jobTasks: [UUID: Task<Void, Never>] = [:]
+    private var removeAfterCancel: Set<UUID> = []
 
     var preset: TranscodePreset { TranscodePreset.builtIn.first { $0.id == presetID } ?? TranscodePreset.builtIn[0] }
 
@@ -71,59 +74,125 @@ final class ConvertModel: ObservableObject {
         }
     }
 
-    func start(preference: EnginePreference) {
-        isRunning = true
-        WorkSession.shared.begin("Dönüştürme sürüyor, iptal edilsin mi?") { [weak self] in self?.cancel() }
-        let preset = self.preset
-        task = Task {
-            for index in jobs.indices {
-                if Task.isCancelled { break }
-                guard jobs[index].state == .waiting else { continue }
-                let input = jobs[index].input
-                let directory = input.deletingLastPathComponent()
-                let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
-                let output = directory.appendingPathComponent(
-                    OutputNaming.outputName(inputFileName: input.lastPathComponent, preset: preset, existing: existing)
-                )
-                switch decision(for: jobs[index], preference: preference) {
-                case .use(.apple):
-                    jobs[index].engine = .apple
-                    jobs[index].state = .running(0)
-                    do {
-                        try await AppleTranscoder.export(input: input, output: output, preset: preset) { [weak self] fraction in
-                            Task { @MainActor in self?.jobs[index].state = .running(fraction) }
-                        }
-                        jobs[index].state = .done(output)
-                    } catch {
-                        jobs[index].state = .failed(UserCopy.failed("Dönüştürme", error))
-                    }
-                case .use(.ffmpeg):
-                    jobs[index].engine = .ffmpeg
-                    jobs[index].state = .running(nil)
-                    do {
-                        let duration = (try? await MediaProbe.probe(input).durationSeconds) ?? 0
-                        try await FFmpegRunner.run(input: input, output: output, preset: preset,
-                                                   durationSeconds: duration) { [weak self] fraction in
-                            Task { @MainActor in self?.jobs[index].state = .running(fraction) }
-                        }
-                        jobs[index].state = .done(output)
-                    } catch {
-                        jobs[index].state = .failed(UserCopy.failed("Dönüştürme", error))
-                    }
-                case .needsFFmpeg:
-                    jobs[index].state = .failed("Bu dönüşüm için FFmpeg gerekli.")
-                case .unsupported(let reason):
-                    jobs[index].state = .failed(reason)
-                }
-            }
-            isRunning = false
-            WorkSession.shared.end()
-            RecentJobs.shared.record(tool: "Dönüştür", summary: "\(doneCount) dosya hazır", succeeded: doneCount > 0)
-            Notifier.post(title: "Dönüştürme bitti", body: "\(doneCount) dosya hazır")
+    /// Bekleyen, biten ve hatalı satır onay olmadan listeden çıkar. Çıktı silinmez.
+    /// Çalışan satır onay ister; onay `confirmStop` ile süreci durdurur, yarım çıktıyı siler ve satırı kaldırır.
+    func dismiss(_ id: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        switch jobs[index].state {
+        case .running:
+            pendingStopID = id
+        case .waiting, .done, .failed:
+            jobs.remove(at: index)
         }
     }
 
-    func cancel() { task?.cancel() }
+    func confirmStop() {
+        guard let id = pendingStopID else { return }
+        pendingStopID = nil
+        removeAfterCancel.insert(id)
+        jobTasks[id]?.cancel()
+    }
+
+    func cancelStopPrompt() { pendingStopID = nil }
+
+    func start(preference: EnginePreference) {
+        isRunning = true
+        WorkSession.shared.begin("Dönüştürme sürüyor, iptal edilsin mi?") { [weak self] in self?.cancel() }
+        task = Task { @MainActor in
+            let ids = self.jobs.filter { $0.state == .waiting }.map(\.id)
+            for id in ids {
+                if Task.isCancelled { break }
+                guard self.jobs.contains(where: { $0.id == id && $0.state == .waiting }) else { continue }
+                let child = Task { @MainActor in
+                    await self.convert(id, preference: preference)
+                }
+                self.jobTasks[id] = child
+                await child.value
+                self.jobTasks[id] = nil
+            }
+            self.isRunning = false
+            WorkSession.shared.end()
+            RecentJobs.shared.record(tool: "Dönüştür", summary: "\(self.doneCount) dosya hazır", succeeded: self.doneCount > 0)
+            Notifier.post(title: "Dönüştürme bitti", body: "\(self.doneCount) dosya hazır")
+        }
+    }
+
+    private func convert(_ id: UUID, preference: EnginePreference) async {
+        guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].state == .waiting else { return }
+        let preset = self.preset
+        let input = jobs[index].input
+        let directory = input.deletingLastPathComponent()
+        let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
+        let output = directory.appendingPathComponent(
+            OutputNaming.outputName(inputFileName: input.lastPathComponent, preset: preset, existing: existing)
+        )
+        switch decision(for: jobs[index], preference: preference) {
+        case .use(.apple):
+            jobs[index].engine = .apple
+            jobs[index].state = .running(0)
+            do {
+                try await AppleTranscoder.export(input: input, output: output, preset: preset) { [weak self] fraction in
+                    Task { @MainActor in self?.setProgress(id, fraction) }
+                }
+                setDone(id, output)
+            } catch {
+                setFailed(id, cancelledMessage(error))
+            }
+        case .use(.ffmpeg):
+            jobs[index].engine = .ffmpeg
+            jobs[index].state = .running(nil)
+            do {
+                let duration = (try? await MediaProbe.probe(input).durationSeconds) ?? 0
+                try await FFmpegRunner.run(input: input, output: output, preset: preset,
+                                           durationSeconds: duration) { [weak self] fraction in
+                    Task { @MainActor in self?.setProgress(id, fraction) }
+                }
+                setDone(id, output)
+            } catch {
+                setFailed(id, cancelledMessage(error))
+            }
+        case .needsFFmpeg:
+            jobs[index].state = .failed("Bu dönüşüm için FFmpeg gerekli.")
+        case .unsupported(let reason):
+            jobs[index].state = .failed(reason)
+        }
+    }
+
+    private func setProgress(_ id: UUID, _ fraction: Double?) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        if case .running = jobs[index].state {
+            jobs[index].state = .running(fraction)
+        }
+    }
+
+    private func setDone(_ id: UUID, _ output: URL) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].state = .done(output)
+    }
+
+    private func setFailed(_ id: UUID, _ message: String) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        if removeAfterCancel.contains(id) {
+            removeAfterCancel.remove(id)
+            jobs.remove(at: index)
+            return
+        }
+        jobs[index].state = .failed(message)
+    }
+
+    private func cancelledMessage(_ error: Error) -> String {
+        if error is CancellationError { return cancelCopy }
+        if let run = error as? FFmpegRunner.RunError, case .cancelled = run { return cancelCopy }
+        if let export = error as? AppleTranscoder.ExportError, case .cancelled = export { return cancelCopy }
+        return UserCopy.failed("Dönüştürme", error)
+    }
+
+    private var cancelCopy: String { "İptal edildi. Yarım çıktı silindi. Kaynak dosyaya dokunulmadı." }
+
+    func cancel() {
+        task?.cancel()
+        for job in jobTasks.values { job.cancel() }
+    }
 
     var doneCount: Int {
         jobs.filter { job in
@@ -184,7 +253,10 @@ struct ConvertView: View {
             } else {
                 Table(model.jobs) {
                     TableColumn("Dosya") { (job: ConvertJob) in
-                        Text(job.input.lastPathComponent).lineLimit(1).help(job.input.path)
+                        QueueFileCell(name: job.input.lastPathComponent, path: job.input.path,
+                                      forceVisible: SnapshotDirector.shared.isActive) {
+                            model.dismiss(job.id)
+                        }
                     }
                     TableColumn("Format") { (_: ConvertJob) in
                         Text(model.preset.name).lineLimit(1)
@@ -197,6 +269,22 @@ struct ConvertView: View {
                     }
                 }
                 .frame(height: 150)
+            }
+
+            if model.pendingStopID != nil {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Dönüştürme durdurulsun mu? Yarım kalan çıktı silinecek.")
+                        .foregroundStyle(Theme.label)
+                    HStack(spacing: 8) {
+                        KaiButton(title: "Durdur", systemImage: "stop.fill", role: .destructive, helpText: "Süreç sonlanır, yarım dosya silinir. Kaynak durur.") {
+                            model.confirmStop()
+                        }
+                        KaiButton(title: "Vazgeç", role: .secondary, helpText: "Dönüştürme sürer.") {
+                            model.cancelStopPrompt()
+                        }
+                    }
+                }
+                .modifier(CardChrome())
             }
 
             if let message = model.message { NoticeBanner(text: message, kind: .fail) }
@@ -317,5 +405,29 @@ struct ConvertView: View {
         case .failed(let message):
             StatusBadge(text: "Hata", kind: .fail).help(message)
         }
+    }
+}
+
+private struct QueueFileCell: View {
+    let name: String
+    let path: String
+    var forceVisible: Bool
+    let remove: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(name)
+                .lineLimit(1)
+                .help(path)
+            Spacer(minLength: 4)
+            KaiIconButton(systemImage: "xmark", label: "Kuyruktan kaldır", helpText: "Bekleyen satırı çıkarır. Çalışan işi durdurur ve yarım çıktıyı siler. Biten çıktı diskte kalır.") {
+                remove()
+            }
+            .opacity(forceVisible || hover ? 1 : 0)
+            .accessibilityLabel("Kuyruktan kaldır")
+        }
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
     }
 }
