@@ -45,7 +45,7 @@ public enum ToolInstaller {
 
         public var errorDescription: String? {
             switch self {
-            case .unsupportedArchitecture: return "FFmpeg indirmesi yalnızca Apple Silicon için. Intel Mac'te Homebrew ile kurabilirsin."
+            case .unsupportedArchitecture: return "Bu indirme bu Mac'in işlemcisine uygun değil."
             case .download(let m): return "İndirme başarısız: \(m)"
             case .hashMismatch: return "İndirilen dosyanın doğrulaması tutmadı; güvenlik için kurulmadı."
             case .unzip(let m): return "Arşiv açılamadı: \(m)"
@@ -100,6 +100,70 @@ public enum ToolInstaller {
         removeQuarantine(dest)
         progress?(1)
         return dest
+    }
+
+    /// DMG'yi doğrular, salt okunur bağlar, `.app` paketini Tools klasörüne kopyalar, sonra ayırır.
+    public static func installDiskImage(_ spec: DiskImageSpec, progress: ((Double) -> Void)? = nil) async throws -> URL {
+        if spec.architecture == "arm64" && !ToolLocator.isAppleSilicon { throw InstallError.unsupportedArchitecture }
+        if spec.architecture == "x86_64" && ToolLocator.isAppleSilicon { throw InstallError.unsupportedArchitecture }
+        guard let url = URL(string: spec.url) else { throw InstallError.download("geçersiz adres") }
+        let downloader = DownloadProgressSession { fraction in progress?(fraction * 0.85) }
+        let tempFile = try await downloader.download(url)
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+        let actual = try sha256(of: tempFile)
+        guard actual == spec.sha256.lowercased() else {
+            throw InstallError.hashMismatch(expected: spec.sha256, actual: actual)
+        }
+        progress?(0.9)
+        let mount = try mountImage(tempFile)
+        defer { detachImage(mount) }
+        let app = mount.appendingPathComponent(spec.bundleName)
+        guard FileManager.default.fileExists(atPath: app.path) else {
+            throw InstallError.executableMissing(spec.bundleName)
+        }
+        try FileManager.default.createDirectory(at: ToolLocator.toolsDirectory, withIntermediateDirectories: true)
+        let dest = ToolLocator.toolsDirectory.appendingPathComponent(spec.bundleName)
+        if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
+        try FileManager.default.copyItem(at: app, to: dest)
+        removeQuarantine(dest)
+        progress?(1)
+        return dest
+    }
+
+    public static func removeInstalled(named name: String) throws {
+        let url = ToolLocator.toolsDirectory.appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let own = ToolLocator.toolsDirectory.path
+        guard url.path.hasPrefix(own) else { return }
+        try FileManager.default.removeItem(at: url)
+    }
+
+    private static func mountImage(_ dmg: URL) throws -> URL {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = ["attach", "-nobrowse", "-readonly", "-plist", dmg.path]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        guard process.terminationStatus == 0,
+              let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let entities = plist["system-entities"] as? [[String: Any]] else {
+            throw InstallError.unzip("DMG bağlanamadı")
+        }
+        for entity in entities {
+            if let point = entity["mount-point"] as? String { return URL(fileURLWithPath: point, isDirectory: true) }
+        }
+        throw InstallError.unzip("DMG bağlama noktası yok")
+    }
+
+    private static func detachImage(_ mount: URL) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = ["detach", mount.path, "-quiet"]
+        try? process.run()
+        process.waitUntilExit()
     }
 
     static func sha256(of url: URL) throws -> String {

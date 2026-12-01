@@ -12,6 +12,15 @@ final class ConvertCatalogTests: XCTestCase {
         XCTAssertEqual(ConvertCategory.detect(fileExtension: "xyz"), .unknown)
     }
 
+    func testOfficeNeedsLibreOffice() {
+        XCTAssertEqual(ConvertCategory.detect(fileExtension: "xlsx"), .document)
+        XCTAssertEqual(ConvertCategory.detect(fileExtension: "PPTX"), .document)
+        XCTAssertTrue(ConvertCatalog.needsLibreOffice(fileExtension: "ods"))
+        XCTAssertFalse(ConvertCatalog.needsLibreOffice(fileExtension: "docx"))
+        XCTAssertTrue(ConvertCatalog.textutilReads("odt"))
+        XCTAssertFalse(ConvertCatalog.textutilReads("xlsx"))
+    }
+
     func testWebPWriteIsOptional() {
         let hidden = ConvertCatalog.targets(for: .image, webpWritable: false).map(\.id)
         XCTAssertFalse(hidden.contains("image-webp"))

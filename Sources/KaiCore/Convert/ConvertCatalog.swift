@@ -27,6 +27,8 @@ public enum ConvertCategory: String, Codable, CaseIterable, Sendable {
             return .pdf
         case "txt", "rtf", "rtfd", "html", "htm", "doc", "docx", "odt", "wordml":
             return .document
+        case "xls", "xlsx", "ods", "ppt", "pptx", "odp":
+            return .document
         default:
             return .unknown
         }
@@ -112,6 +114,15 @@ public enum ConvertCatalog {
     /// textutil'in çevirdiği belge biçimleri. PDF ayrıca metinden üretilir.
     public static func documentCanConvert(to targetID: String) -> Bool {
         ["doc-txt", "doc-html", "doc-rtf", "doc-docx", "doc-pdf"].contains(targetID)
+    }
+
+    /// Hesap tablosu ve sunum textutil ile açılmaz; LibreOffice gerekir.
+    public static func needsLibreOffice(fileExtension: String) -> Bool {
+        ["xls", "xlsx", "ods", "ppt", "pptx", "odp"].contains(fileExtension.lowercased())
+    }
+
+    public static func textutilReads(_ fileExtension: String) -> Bool {
+        ["txt", "rtf", "rtfd", "html", "htm", "doc", "docx", "odt", "wordml"].contains(fileExtension.lowercased())
     }
 
     private static func target(from preset: TranscodePreset) -> ConvertTarget {
