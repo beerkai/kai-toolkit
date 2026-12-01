@@ -1,17 +1,27 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import ToolsKit
 
 struct ContentView: View {
     @State private var selection: Tool? = .offload
+    @State private var ffmpegReady = false
 
     var body: some View {
         NavigationSplitView {
-            List(Tool.allCases, selection: $selection) { tool in
-                Label(tool.title, systemImage: tool.symbol)
-                    .tag(tool)
+            VStack(spacing: 0) {
+                List(selection: $selection) {
+                    Section("ARAÇLAR") {
+                        ForEach(Tool.allCases) { tool in
+                            Label(tool.title, systemImage: tool.symbol)
+                                .tag(tool)
+                        }
+                    }
+                }
+                .listStyle(.sidebar)
+                sidebarFooter
             }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
             switch selection ?? .offload {
             case .offload: OffloadView()
@@ -22,6 +32,38 @@ struct ContentView: View {
             case .subtitle: SubtitleView()
             }
         }
+        .background { toolShortcuts }
+        .onAppear { refreshTools() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshTools()
+        }
+    }
+
+    private var sidebarFooter: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("v\(AppInfo.version)")
+            Label(ffmpegReady ? "FFmpeg hazır" : "FFmpeg yok",
+                  systemImage: ffmpegReady ? "checkmark.circle" : "circle.dashed")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var toolShortcuts: some View {
+        ForEach(Array(Tool.allCases.enumerated()), id: \.element.id) { index, tool in
+            Button(tool.title) { selection = tool }
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func refreshTools() {
+        ffmpegReady = ToolLocator.ffmpeg != nil
     }
 }
 
