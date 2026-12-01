@@ -58,17 +58,19 @@ public enum ToolInstaller {
         if spec.architecture == "arm64" && !ToolLocator.isAppleSilicon { throw InstallError.unsupportedArchitecture }
         guard let url = URL(string: spec.url) else { throw InstallError.download("geçersiz adres") }
 
-        let (tempFile, response): (URL, URLResponse)
+        let downloader = DownloadProgressSession { fraction in
+            progress?(fraction * 0.85)
+        }
+        let tempFile: URL
         do {
-            (tempFile, response) = try await URLSession.shared.download(from: url)
+            tempFile = try await downloader.download(url)
+        } catch let error as InstallError {
+            throw error
         } catch {
             throw InstallError.download(error.localizedDescription)
         }
         defer { try? FileManager.default.removeItem(at: tempFile) }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw InstallError.download("HTTP \(http.statusCode)")
-        }
-        progress?(0.7)
+        progress?(0.9)
 
         let actual = try sha256(of: tempFile)
         guard actual == spec.sha256.lowercased() else {
@@ -114,6 +116,59 @@ public enum ToolInstaller {
         guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) else { return nil }
         for case let u as URL in e where u.lastPathComponent == name { return u }
         return nil
+    }
+
+    /// İndirme bayt ilerlemesini `URLSessionDownloadDelegate` ile bildirir.
+    final class DownloadProgressSession: NSObject, URLSessionDownloadDelegate {
+        private let onProgress: (Double) -> Void
+        private var continuation: CheckedContinuation<URL, Error>?
+        private var storedFile: URL?
+        private var storedError: Error?
+        private lazy var session: URLSession = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+
+        init(onProgress: @escaping (Double) -> Void) {
+            self.onProgress = onProgress
+        }
+
+        func download(_ url: URL) async throws -> URL {
+            try await withCheckedThrowingContinuation { continuation in
+                self.continuation = continuation
+                self.session.downloadTask(with: url).resume()
+            }
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                        didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                        totalBytesExpectedToWrite: Int64) {
+            guard totalBytesExpectedToWrite > 0 else { return }
+            onProgress(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent("kai-dl-\(UUID().uuidString)")
+            do {
+                try FileManager.default.moveItem(at: location, to: dest)
+                storedFile = dest
+            } catch {
+                storedError = error
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            session.finishTasksAndInvalidate()
+            if let error {
+                continuation?.resume(throwing: error)
+            } else if let http = task.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                continuation?.resume(throwing: ToolInstaller.InstallError.download("HTTP \(http.statusCode)"))
+            } else if let storedError {
+                continuation?.resume(throwing: storedError)
+            } else if let storedFile {
+                continuation?.resume(returning: storedFile)
+            } else {
+                continuation?.resume(throwing: ToolInstaller.InstallError.download("dosya yok"))
+            }
+            continuation = nil
+        }
     }
 
     /// URLSession indirmeleri genelde karantina almaz; yine de temizle (yalnızca kendi indirdiğimiz dosya).

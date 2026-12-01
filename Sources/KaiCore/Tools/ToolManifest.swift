@@ -21,19 +21,20 @@ public struct ToolSpec: Codable, Equatable, Sendable {
 }
 
 public enum ToolManifest {
-    /// OSXExperts FFmpeg 9.0 Apple Silicon derlemeleri. URL ve hash'ler Nashi'nin (MIT) sabitlediği
-    /// değerlerden alındı (orkunisitmak/nashi-app, ExternalToolSetup.swift). TASK-T1: yayından önce
-    /// upstream'de yayınlanan SHA-256 ile yeniden doğrula. Intel Mac için FFmpeg sunulmaz; Apple motoru çalışır.
+    /// OSXExperts FFmpeg 9.1 Apple Silicon. `ffmpeg9arm.zip` / `ffprobe9arm.zip` 2026-12-01'de 404.
+    /// Yeni adresler sitedeki 9.1 indirmeleri. Zip SHA-256 o gün indirilen arşivin özeti;
+    /// içindeki ikili dosya sitede yayınlanan sağlama ile eşleşir
+    /// (ffmpeg f3cc9de0…fda34f, ffprobe a663dbfa…2caed0). Intel için indirme yok.
     public static let ffmpeg = ToolSpec(
-        name: "ffmpeg", version: "9.0",
-        url: "https://www.osxexperts.net/ffmpeg9arm.zip",
-        sha256: "591260c945d0eef150e3bf82b0ef988bd36a9cecc18ff05d6679617159f0a95e",
+        name: "ffmpeg", version: "9.1",
+        url: "https://www.osxexperts.net/ffmpeg91arm.zip",
+        sha256: "2d645bb619ba294ae7a4f7a01aa251d549610bfdcd82c7ec03fc963afcb59d5a",
         executableName: "ffmpeg", license: "GPL-2.0-or-later", architecture: "arm64")
 
     public static let ffprobe = ToolSpec(
-        name: "ffprobe", version: "9.0",
-        url: "https://www.osxexperts.net/ffprobe9arm.zip",
-        sha256: "e11c17e8200b3ee4c4c186d245e2b4053f01d56957336c1817fca0b997469106",
+        name: "ffprobe", version: "9.1",
+        url: "https://www.osxexperts.net/ffprobe91arm.zip",
+        sha256: "32e8c86f5373dacdfddb30724342b11ef07dfdbfaa2f8062912e8d719f979c7e",
         executableName: "ffprobe", license: "GPL-2.0-or-later", architecture: "arm64")
 
     public static let mediaTools: [ToolSpec] = [ffmpeg, ffprobe]

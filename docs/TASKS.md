@@ -21,7 +21,7 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [ ] **TASK-C2** — Çıktı klasörü seçimi (kaynağın yanı / sabit klasör).
 - [ ] **TASK-C3** — macOS 15+ için `AVAssetExportSession.export(to:as:)` ve `states(updateInterval:)` (ilerleme).
 - [ ] **TASK-C4** — Özel ayar editörü (çözünürlük, CRF, bit hızı) → JSON olarak sakla.
-- [ ] **TASK-T1** — `ToolManifest` URL ve SHA-256'larını upstream'de yayınlanan değerlerle doğrula; indirme ilerlemesi göster.
+- [x] **TASK-T1** — `ToolManifest` URL ve SHA-256'larını upstream'de yayınlanan değerlerle doğrula; indirme ilerlemesi göster.
 
 ## Teslim Kontrol
 - [ ] **TASK-D1** — Toplu kontrol: klasör bırak, her dosya bir satır.
