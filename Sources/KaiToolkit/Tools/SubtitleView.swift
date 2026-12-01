@@ -14,31 +14,55 @@ struct SubtitleView: View {
 
     var body: some View {
         ToolPage(tool: .subtitle) {
-            DropZone(title: file?.lastPathComponent ?? "Video ya da ses dosyasını bırak",
-                     allowsDirectories: false, allowsMultiple: false) { file = $0.first }
-                .frame(maxWidth: 420)
-
-            Form {
-                Picker("Dil", selection: $language) {
-                    Text("Türkçe").tag("tr")
-                    Text("İngilizce").tag("en")
-                    Text("Otomatik").tag("auto")
+            HStack(alignment: .top, spacing: 20) {
+                SectionCard(title: "Kaynak") {
+                    DropZone(title: file?.lastPathComponent ?? "Video ya da ses dosyasını bırak",
+                             allowsDirectories: false, allowsMultiple: false, shortcut: "o") { file = $0.first }
                 }
-                Picker("Model", selection: $model) {
-                    ForEach(WhisperModelChoice.allCases, id: \.self) { Text($0.label).tag($0) }
+                SectionCard(title: "Ayarlar") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Dil", selection: $language) {
+                            Text("Türkçe").tag("tr")
+                            Text("İngilizce").tag("en")
+                            Text("Otomatik").tag("auto")
+                        }
+                        Picker("Model", selection: $model) {
+                            ForEach(WhisperModelChoice.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                        Text("Model ilk kullanımda indirilir. Satırlar 42 karakter ve en fazla 2 satır.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            .formStyle(.grouped)
-            .frame(maxWidth: 420)
-
+            SectionCard(title: "Önizleme") {
+                if let progress {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(progress < 0.85 ? "Model indiriliyor…" : "Yazıya dökülüyor…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ProgressView(value: progress)
+                    }
+                } else if let message, output == nil {
+                    StatusBadge(text: message, kind: .warn)
+                } else if file == nil {
+                    Text("Altyazı üretmek için bir video ya da ses dosyası bırak.")
+                        .foregroundStyle(.secondary)
+                } else if output == nil {
+                    Text("SRT henüz yok. Sağ alttan oluştur.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(message ?? "SRT hazır.")
+                }
+            }
             HStack {
+                if let output { Button("Göster") { revealInFinder(output) } }
+                Spacer()
                 Button("SRT oluştur") { run() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
                     .disabled(file == nil || progress != nil)
-                if let p = progress { ProgressView(value: p).frame(width: 160) }
-                if let output { Button("Göster") { revealInFinder(output) } }
             }
-            if let message { StatusBadge(text: message, kind: output == nil ? .warn : .ok) }
         }
     }
 

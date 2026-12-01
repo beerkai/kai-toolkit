@@ -48,7 +48,7 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [x] **UI-4 — Kart Yedekle ekranı** artboard A'ya birebir: tarama özeti, yetersiz alan uyarısı, sonuç satırı, "Yeni kart".
 - [x] **UI-5 — Dönüştür ekranı:** Table, motor rozeti, FFmpeg indirme şeridi + ilerleme.
 - [x] **UI-6 — Teslim Kontrol ekranı:** dosya özet kartı + sonuç tablosu.
-- [ ] **UI-7 — Proje Kur / Yeniden Adlandır / Altyazı** aynı iskelete.
+- [x] **UI-7 — Proje Kur / Yeniden Adlandır / Altyazı** aynı iskelete.
 - [ ] **UI-8 — Boş durumlar, hata mesajları, kapanış onayı;** isteğe bağlı son işler listesi.
 - [ ] **UI-9 — Uygulama ikonu + DMG arka planı** (Swift betiğiyle CI'da üretilir, KaiLabel'daki `make-icon.swift` gibi).
 - [ ] **TASK-L1** — İngilizce yerelleştirme (String Catalog).

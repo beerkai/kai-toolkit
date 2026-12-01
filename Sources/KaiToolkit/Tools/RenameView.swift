@@ -39,48 +39,62 @@ struct RenameView: View {
 
     var body: some View {
         ToolPage(tool: .rename) {
-            DropZone(title: "Dosyaları bırak", allowsDirectories: false, allowsMultiple: true) { urls in
-                for u in urls where !rows.contains(where: { $0.url == u }) {
-                    let d = try? u.resourceValues(forKeys: [.creationDateKey]).creationDate
-                    rows.append(RenameRow(url: u, date: d))
+            DropZone(title: "Dosyaları bırak", allowsDirectories: false, allowsMultiple: true, shortcut: "o") { urls in
+                for url in urls where !rows.contains(where: { $0.url == url }) {
+                    let created = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate
+                    rows.append(RenameRow(url: url, date: created))
                 }
             }
-            .frame(maxHeight: 90)
+            .frame(maxHeight: 110)
 
-            Form {
-                TextField("Desen", text: $pattern)
-                    .font(.system(.body, design: .monospaced))
-                Text("Belirteçler: {project} {scene} {take} {cam} {original} {date:yyyyMMdd} {counter:3}")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    TextField("Proje", text: $project)
-                    TextField("Sahne", text: $scene)
-                    TextField("Çekim", text: $take)
-                    TextField("Kamera", text: $cam)
-                    Stepper("Sayaç: \(counterStart)", value: $counterStart, in: 0...9999)
-                }
-            }
-            .formStyle(.grouped)
-
-            let items = plan
-            Table(items.enumerated().map { RenamePlanRow(id: $0.offset, item: $0.element) }) {
-                TableColumn("Şimdiki ad") { (row: RenamePlanRow) in Text(row.item.originalName) }
-                TableColumn("Yeni ad") { (row: RenamePlanRow) in
+            SectionCard(title: "Ayarlar") {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Desen", text: $pattern)
+                        .font(.system(.body, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
+                    Text("Belirteçler: {project} {scene} {take} {cam} {original} {date:yyyyMMdd} {counter:3}")
+                        .font(.caption).foregroundStyle(.secondary)
                     HStack {
-                        Text(row.item.newName.isEmpty ? "—" : row.item.newName)
-                        if let c = row.item.conflict {
-                            StatusBadge(text: conflictText(c), kind: .fail)
-                        }
+                        TextField("Proje", text: $project).textFieldStyle(.roundedBorder)
+                        TextField("Sahne", text: $scene).textFieldStyle(.roundedBorder)
+                        TextField("Çekim", text: $take).textFieldStyle(.roundedBorder)
+                        TextField("Kamera", text: $cam).textFieldStyle(.roundedBorder)
+                        Stepper("Sayaç: \(counterStart)", value: $counterStart, in: 0...9999)
                     }
                 }
             }
-            .frame(minHeight: 200)
+
+            let items = plan
+            SectionCard(title: "Önizleme") {
+                if rows.isEmpty {
+                    Text("Yeniden adlandırılacak dosya yok.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
+                } else {
+                    Table(items.enumerated().map { RenamePlanRow(id: $0.offset, item: $0.element) }) {
+                        TableColumn("Şimdiki ad") { (row: RenamePlanRow) in Text(row.item.originalName) }
+                        TableColumn("Yeni ad") { (row: RenamePlanRow) in
+                            HStack {
+                                Text(row.item.newName.isEmpty ? "—" : row.item.newName)
+                                    .font(.system(.body, design: .monospaced))
+                                if let conflict = row.item.conflict {
+                                    StatusBadge(text: conflictText(conflict), kind: .fail)
+                                }
+                            }
+                        }
+                    }
+                    .frame(minHeight: 200)
+                }
+            }
 
             HStack {
+                Button("Listeyi temizle") { rows.removeAll(); message = nil }
+                    .disabled(rows.isEmpty)
+                Spacer()
                 Button("Yeniden adlandır") { apply(items) }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
                     .disabled(rows.isEmpty || RenamePlanner.hasConflicts(items))
-                Button("Listeyi temizle") { rows.removeAll(); message = nil }
             }
             if let message { StatusBadge(text: message, kind: .neutral) }
         }

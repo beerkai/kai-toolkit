@@ -24,50 +24,53 @@ struct ProjectView: View {
 
     var body: some View {
         ToolPage(tool: .project) {
-            HStack(alignment: .top, spacing: 24) {
-                Form {
-                    Picker("Şablon", selection: $templateID) {
-                        ForEach(ProjectTemplate.builtIn) { Text($0.name).tag($0.id) }
-                    }
-                    TextField("Müşteri", text: $client)
-                    TextField("Proje", text: $project)
-                    DatePicker("Tarih", selection: $date, displayedComponents: .date)
-                    LabeledContent("Konum") {
+            HStack(alignment: .top, spacing: 20) {
+                SectionCard(title: "Ayarlar") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Şablon", selection: $templateID) {
+                            ForEach(ProjectTemplate.builtIn) { Text($0.name).tag($0.id) }
+                        }
+                        TextField("Müşteri", text: $client).textFieldStyle(.roundedBorder)
+                        TextField("Proje", text: $project).textFieldStyle(.roundedBorder)
+                        DatePicker("Tarih", selection: $date, displayedComponents: .date)
                         HStack {
-                            Text(parent?.path ?? "Seçilmedi").lineLimit(1).truncationMode(.middle)
+                            Text(parent?.path ?? "Konum seçilmedi")
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .foregroundStyle(parent == nil ? .secondary : .primary)
+                            Spacer()
                             Button("Seç…") { pickParent() }
+                                .keyboardShortcut("o", modifiers: .command)
                         }
                     }
                 }
-                .formStyle(.grouped)
-                .frame(maxWidth: 420)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Önizleme").font(.headline)
+                SectionCard(title: "Önizleme") {
                     switch plan {
-                    case .success(let p):
+                    case .success(let planned):
                         ScrollView {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("📁 " + p.rootName).bold()
-                                ForEach(p.folders, id: \.self) { f in
-                                    let depth = f.split(separator: "/").count
-                                    Text(String(repeating: "    ", count: depth) + "📁 " + (f.split(separator: "/").last.map(String.init) ?? f))
+                                Text(planned.rootName).fontWeight(.semibold)
+                                ForEach(planned.folders, id: \.self) { folder in
+                                    let depth = folder.split(separator: "/").count
+                                    Text(String(repeating: "    ", count: depth) + (folder.split(separator: "/").last.map(String.init) ?? folder))
                                 }
                             }
                             .font(.system(.body, design: .monospaced))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    case .failure(let e):
-                        StatusBadge(text: "\(e)", kind: .fail)
+                        .frame(minHeight: 220)
+                    case .failure(let error):
+                        StatusBadge(text: "\(error)", kind: .fail)
                     }
                 }
             }
-
             HStack {
+                if let created { Button("Finder'da göster") { revealInFinder(created) } }
+                Spacer()
                 Button("Klasörleri oluştur") { create() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
                     .disabled(parent == nil || client.isEmpty || project.isEmpty)
-                if let created { Button("Finder'da göster") { revealInFinder(created) } }
             }
             if let message { StatusBadge(text: message, kind: created == nil ? .fail : .ok) }
         }
