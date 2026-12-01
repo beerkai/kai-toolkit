@@ -39,6 +39,12 @@ MOUNT="$(hdiutil attach -readwrite -noverify -noautoopen "$TMP" | awk -F'\t' '/\
 if [[ -n "${MOUNT:-}" && -d "$MOUNT" ]]; then
   mkdir -p "$MOUNT/.background"
   cp "$BG/background.png" "$MOUNT/.background/background.png" 2>/dev/null || true
+  if [[ -f Resources/AppIcon.icns ]]; then
+    cp Resources/AppIcon.icns "$MOUNT/.VolumeIcon.icns"
+    if command -v SetFile >/dev/null; then
+      SetFile -a C "$MOUNT" || true
+    fi
+  fi
   osascript <<APPLESCRIPT || true
 tell application "Finder"
   tell disk "$VOL"
