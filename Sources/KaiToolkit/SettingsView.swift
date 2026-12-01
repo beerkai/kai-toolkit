@@ -9,6 +9,14 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Görünüm") {
+                Picker("Vurgu rengi", selection: $settings.accentRaw) {
+                    ForEach(AppAccent.allCases) { accent in
+                        Text(accent.title).tag(accent.rawValue)
+                    }
+                }
+                Text("Varsayılan, macOS vurgu rengini izler.").font(.caption).foregroundStyle(.secondary)
+            }
             Section("Dönüştürme motoru") {
                 Picker("Motor", selection: $settings.enginePreferenceRaw) {
                     Text("Otomatik (önerilen)").tag(EnginePreference.automatic.rawValue)

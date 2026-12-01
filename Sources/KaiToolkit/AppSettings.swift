@@ -26,6 +26,14 @@ final class AppSettings: ObservableObject {
     @Published var outputNextToSource: Bool {
         didSet { Self.store(outputNextToSource, forKey: Key.outputNextToSource) }
     }
+    @Published var accentRaw: String {
+        didSet { Self.store(accentRaw, forKey: Key.accent) }
+    }
+
+    var accent: AppAccent {
+        get { AppAccent(rawValue: accentRaw) ?? .system }
+        set { accentRaw = newValue.rawValue }
+    }
 
     var enginePreference: EnginePreference {
         get { EnginePreference(rawValue: enginePreferenceRaw) ?? .automatic }
@@ -40,6 +48,7 @@ final class AppSettings: ObservableObject {
         offloadMHL = Self.bool(defaults, Key.mhl, default: true)
         asciiNames = Self.bool(defaults, Key.ascii, default: true)
         outputNextToSource = Self.bool(defaults, Key.outputNextToSource, default: true)
+        accentRaw = defaults.string(forKey: Key.accent) ?? AppAccent.system.rawValue
     }
 
     private enum Key {
@@ -49,6 +58,7 @@ final class AppSettings: ObservableObject {
         static let mhl = "offload.mhl"
         static let ascii = "names.ascii"
         static let outputNextToSource = "convert.outputNextToSource"
+        static let accent = "appearance.accent"
     }
 
     private static func bool(_ defaults: UserDefaults, _ key: String, default fallback: Bool) -> Bool {

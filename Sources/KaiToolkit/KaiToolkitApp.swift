@@ -21,13 +21,15 @@ struct KaiToolkitApp: App {
         WindowGroup("Kai Toolkit") {
             ContentView()
                 .environmentObject(settings)
-                .frame(minWidth: 900, minHeight: 600)
+                .modifier(AccentTint(accent: settings.accent))
+                .frame(minWidth: 1000, minHeight: 680)
         }
         .windowToolbarStyle(.unified)
 
         Settings {
             SettingsView()
                 .environmentObject(settings)
+                .modifier(AccentTint(accent: settings.accent))
         }
     }
 }
