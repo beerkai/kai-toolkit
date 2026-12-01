@@ -45,7 +45,7 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [x] **UI-1 — Tema.** `Theme.swift` + `AppAccent` (sistem / Kai altını / grafit), Ayarlar → Görünüm, kökte `.tint`. Açık/koyu mod.
 - [x] **UI-2 — Kenar çubuğu.** Bölüm başlığı, altbilgide sürüm + FFmpeg durumu, ⌘1…⌘6.
 - [x] **UI-3 — Ortak bileşenler.** `UI/` altında SectionCard, VolumeRow, ProgressPanel, PageHeader; StatusBadge'e SF Symbol.
-- [ ] **UI-4 — Kart Yedekle ekranı** artboard A'ya birebir: tarama özeti, yetersiz alan uyarısı, sonuç satırı, "Yeni kart".
+- [x] **UI-4 — Kart Yedekle ekranı** artboard A'ya birebir: tarama özeti, yetersiz alan uyarısı, sonuç satırı, "Yeni kart".
 - [ ] **UI-5 — Dönüştür ekranı:** Table, motor rozeti, FFmpeg indirme şeridi + ilerleme.
 - [ ] **UI-6 — Teslim Kontrol ekranı:** dosya özet kartı + sonuç tablosu.
 - [ ] **UI-7 — Proje Kur / Yeniden Adlandır / Altyazı** aynı iskelete.

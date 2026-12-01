@@ -9,6 +9,10 @@ public struct OffloadProgress: Sendable {
     public var bytesTotal: Int64
     /// MB/s, ilk saniyelerde nil.
     public var throughput: Double?
+    /// Bu ana kadar doğrulanan dosya sayısı.
+    public var verifiedCount: Int
+    /// Bu ana kadar sorunlu dosya sayısı.
+    public var problemCount: Int
 
     public var fraction: Double { bytesTotal > 0 ? Double(bytesDone) / Double(bytesTotal) : 0 }
 }
@@ -95,6 +99,15 @@ public final class OffloadEngine {
 
         var results: [OffloadFileResult] = []
         var done: Int64 = 0
+        var verified = 0
+        var problems = 0
+        func emit(index: Int, name: String, doneNow: Int64) {
+            let elapsed = Date().timeIntervalSince(started)
+            progress(OffloadProgress(fileIndex: index, fileCount: files.count, currentFile: name,
+                                     bytesDone: doneNow, bytesTotal: total,
+                                     throughput: elapsed > 2 ? Double(doneNow) / 1_000_000 / elapsed : nil,
+                                     verifiedCount: verified, problemCount: problems))
+        }
         for (i, file) in files.enumerated() {
             try Task.checkCancellation()
             let src = source.appendingPathComponent(file.relativePath)
@@ -103,23 +116,23 @@ public final class OffloadEngine {
             do {
                 let (hash, perDest) = try FileCopier.copy(source: src, destinations: dests,
                                                           verifyByReadBack: settings.verifyByReadBack) { bytes in
-                    let elapsed = Date().timeIntervalSince(started)
-                    let doneNow = base + bytes
-                    progress(OffloadProgress(fileIndex: i, fileCount: files.count, currentFile: file.relativePath,
-                                             bytesDone: doneNow, bytesTotal: total,
-                                             throughput: elapsed > 2 ? Double(doneNow) / 1_000_000 / elapsed : nil))
+                    emit(index: i, name: file.relativePath, doneNow: base + bytes)
                 }
                 var byRoot: [String: FileVerification] = [:]
                 for (j, d) in dests.enumerated() { byRoot[targets[j].path] = perDest[d] ?? .failed("sonuç yok") }
-                results.append(OffloadFileResult(file: file, sourceHash: hash, destinations: byRoot))
+                let item = OffloadFileResult(file: file, sourceHash: hash, destinations: byRoot)
+                results.append(item)
+                if item.isOK { verified += 1 } else { problems += 1 }
             } catch FileCopier.CopyError.cancelled {
                 throw CancellationError()
             } catch {
                 var byRoot: [String: FileVerification] = [:]
                 for t in targets { byRoot[t.path] = .failed(error.localizedDescription) }
                 results.append(OffloadFileResult(file: file, sourceHash: nil, destinations: byRoot))
+                problems += 1
             }
             done += file.size
+            emit(index: i, name: file.relativePath, doneNow: done)
         }
 
         let report = OffloadReport(settings: settings, sourceRoot: source.path,
