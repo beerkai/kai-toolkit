@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreMedia
+import CoreGraphics
 import KaiCore
 
 /// AVFoundation ile medya dosyasının teknik bilgisini çıkarır.
@@ -30,7 +31,8 @@ public enum MediaProbe {
         var audio: [AudioTrackInfo] = []
         for track in tracks {
             let formats = (try? await track.load(.formatDescriptions)) ?? []
-            switch track.mediaType {
+            let mediaType = try await track.load(.mediaType)
+            switch mediaType {
             case .video:
                 let natural = (try? await track.load(.naturalSize)) ?? .zero
                 let transform = (try? await track.load(.preferredTransform)) ?? .identity

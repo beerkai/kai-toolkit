@@ -35,7 +35,9 @@ public enum AppleTranscoder {
         guard let presetName = preset.avExportPreset else { throw ExportError.presetUnavailable(preset.name) }
         let asset = AVURLAsset(url: input)
         let fileType = fileType(for: preset.outputExtension)
-        guard await AVAssetExportSession.compatibility(ofExportPreset: presetName, with: asset, outputFileType: fileType) else {
+        // Eşzamanlı klasik API (macOS 10.9+). `await` ile çağrı macOS 15'teki async
+        // yüklemeyi seçer ve macOS 14 hedefini kırar.
+        guard AVAssetExportSession.compatibility(ofExportPreset: presetName, with: asset, outputFileType: fileType) else {
             throw ExportError.incompatible
         }
         guard let session = AVAssetExportSession(asset: asset, presetName: presetName) else {

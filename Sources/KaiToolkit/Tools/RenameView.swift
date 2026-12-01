@@ -64,8 +64,8 @@ struct RenameView: View {
 
             let items = plan
             Table(items.enumerated().map { RenamePlanRow(id: $0.offset, item: $0.element) }) {
-                TableColumn("Şimdiki ad") { row in Text(row.item.originalName) }
-                TableColumn("Yeni ad") { row in
+                TableColumn("Şimdiki ad") { (row: RenamePlanRow) in Text(row.item.originalName) }
+                TableColumn("Yeni ad") { (row: RenamePlanRow) in
                     HStack {
                         Text(row.item.newName.isEmpty ? "—" : row.item.newName)
                         if let c = row.item.conflict {

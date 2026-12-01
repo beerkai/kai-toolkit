@@ -79,7 +79,8 @@ public enum MHLWriter {
             .replacingOccurrences(of: "'", with: "&apos;")
     }
 
-    static func isoFormatter() -> ISO8601DateFormatter {
+    /// OffloadKit rapor dosya adında da kullanılır; modül dışına açık olmalı.
+    public static func isoFormatter() -> ISO8601DateFormatter {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
         f.timeZone = TimeZone(identifier: "UTC")

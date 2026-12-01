@@ -2,18 +2,62 @@ import SwiftUI
 import KaiCore
 
 /// Kalıcı kullanıcı ayarları (UserDefaults).
+///
+/// `@AppStorage` bir `View` özelliği olarak tasarlanmıştır; `ObservableObject` içinde
+/// macOS 14+ SDK'da derlenmez ve `objectWillChange` de üretmez. Aynı anahtarlar
+/// `@Published` + UserDefaults ile korunur.
 @MainActor
 final class AppSettings: ObservableObject {
-    @AppStorage("enginePreference") var enginePreferenceRaw: String = EnginePreference.automatic.rawValue
-    @AppStorage("offload.folderPattern") var offloadFolderPattern: String = OffloadSettings().folderPattern
-    @AppStorage("offload.verify") var offloadVerify: Bool = true
-    @AppStorage("offload.mhl") var offloadMHL: Bool = true
-    @AppStorage("names.ascii") var asciiNames: Bool = true
-    @AppStorage("convert.outputNextToSource") var outputNextToSource: Bool = true
+    @Published var enginePreferenceRaw: String {
+        didSet { Self.store(enginePreferenceRaw, forKey: Key.engine) }
+    }
+    @Published var offloadFolderPattern: String {
+        didSet { Self.store(offloadFolderPattern, forKey: Key.folderPattern) }
+    }
+    @Published var offloadVerify: Bool {
+        didSet { Self.store(offloadVerify, forKey: Key.verify) }
+    }
+    @Published var offloadMHL: Bool {
+        didSet { Self.store(offloadMHL, forKey: Key.mhl) }
+    }
+    @Published var asciiNames: Bool {
+        didSet { Self.store(asciiNames, forKey: Key.ascii) }
+    }
+    @Published var outputNextToSource: Bool {
+        didSet { Self.store(outputNextToSource, forKey: Key.outputNextToSource) }
+    }
 
     var enginePreference: EnginePreference {
         get { EnginePreference(rawValue: enginePreferenceRaw) ?? .automatic }
         set { enginePreferenceRaw = newValue.rawValue }
+    }
+
+    init() {
+        let defaults = UserDefaults.standard
+        enginePreferenceRaw = defaults.string(forKey: Key.engine) ?? EnginePreference.automatic.rawValue
+        offloadFolderPattern = defaults.string(forKey: Key.folderPattern) ?? OffloadSettings().folderPattern
+        offloadVerify = Self.bool(defaults, Key.verify, default: true)
+        offloadMHL = Self.bool(defaults, Key.mhl, default: true)
+        asciiNames = Self.bool(defaults, Key.ascii, default: true)
+        outputNextToSource = Self.bool(defaults, Key.outputNextToSource, default: true)
+    }
+
+    private enum Key {
+        static let engine = "enginePreference"
+        static let folderPattern = "offload.folderPattern"
+        static let verify = "offload.verify"
+        static let mhl = "offload.mhl"
+        static let ascii = "names.ascii"
+        static let outputNextToSource = "convert.outputNextToSource"
+    }
+
+    private static func bool(_ defaults: UserDefaults, _ key: String, default fallback: Bool) -> Bool {
+        guard defaults.object(forKey: key) != nil else { return fallback }
+        return defaults.bool(forKey: key)
+    }
+
+    private static func store(_ value: Any, forKey key: String) {
+        UserDefaults.standard.set(value, forKey: key)
     }
 }
 

@@ -3,7 +3,7 @@
 Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bir commit.
 
 ## Temel
-- [ ] **TASK-00 — CI yeşil.** `swift test` ve `scripts/bundle.sh` macOS 15'te geçsin, Linux `core-linux` işi geçsin.
+- [x] **TASK-00 — CI yeşil.** `swift test` ve `scripts/bundle.sh` macOS 15'te geçsin, Linux `core-linux` işi geçsin.
   Yalnızca derleme hatalarını düzelt; davranış değiştirme. Düzeltilen her noktayı rapora yaz.
 - [ ] **TASK-01 — Donanımsız test modu.** `scripts/fixtures.sh` (CI'da çalışır): ffmpeg ile kısa test klipleri
   (`testsrc` + 997 Hz sinüs, -23 ve -14 LUFS) ve sahte kart klasörü (DCIM/…, `._` ve `.DS_Store` dahil) üretsin.

@@ -7,3 +7,9 @@
 xcuserdata/
 DerivedData/
 *.prn
+
+# Ajan dosyaları repoya girmez.
+CLAUDE.md
+AGENTS.md
+.cursorrules
+.cursorignore

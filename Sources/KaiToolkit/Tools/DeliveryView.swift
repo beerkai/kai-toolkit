@@ -70,7 +70,7 @@ struct DeliveryView: View {
                     Picker("Şartname", selection: $model.specID) {
                         ForEach(DeliverySpec.builtIn) { Text($0.name).tag($0.id) }
                     }
-                    .onChange(of: model.specID) { _ in model.recheck() }
+                    .onChange(of: model.specID) { _, _ in model.recheck() }
                     if let note = model.spec.note {
                         Text(note).font(.caption).foregroundStyle(.secondary)
                     }
@@ -86,10 +86,10 @@ struct DeliveryView: View {
             if let v = model.verdict {
                 StatusBadge(text: v.summary, kind: v.hasFailures ? .fail : (v.hasWarnings ? .warn : .ok))
                 Table(v.checks) {
-                    TableColumn("Kontrol", value: \.title)
-                    TableColumn("Beklenen", value: \.expected)
-                    TableColumn("Dosya", value: \.actual)
-                    TableColumn("Sonuç") { c in
+                    TableColumn("Kontrol") { (c: DeliveryCheck) in Text(c.title) }
+                    TableColumn("Beklenen") { (c: DeliveryCheck) in Text(c.expected) }
+                    TableColumn("Dosya") { (c: DeliveryCheck) in Text(c.actual) }
+                    TableColumn("Sonuç") { (c: DeliveryCheck) in
                         switch c.status {
                         case .pass: StatusBadge(text: "Uygun", kind: .ok)
                         case .warn: StatusBadge(text: "Uyarı", kind: .warn)
