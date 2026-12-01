@@ -6,11 +6,19 @@ struct ContentView: View {
     @State private var selection: Tool? = .offload
     @State private var ffmpegReady = false
     @ObservedObject private var recent = RecentJobs.shared
+    @ObservedObject private var snapshot = SnapshotDirector.shared
+
+    private var toolSelection: Binding<Tool?> {
+        if snapshot.isActive {
+            return Binding(get: { snapshot.tool }, set: { snapshot.tool = $0 ?? .offload })
+        }
+        return $selection
+    }
 
     var body: some View {
         NavigationSplitView {
             VStack(spacing: 0) {
-                List(selection: $selection) {
+                List(selection: toolSelection) {
                     Section("ARAÇLAR") {
                         ForEach(Tool.allCases) { tool in
                             Label(tool.title, systemImage: tool.symbol)
@@ -23,17 +31,23 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
-            switch selection ?? .offload {
-            case .offload: OffloadView()
-            case .convert: ConvertView()
-            case .delivery: DeliveryView()
+            switch toolSelection.wrappedValue ?? .offload {
+            case .offload:
+                OffloadView(model: snapshot.isActive ? snapshot.offload : OffloadModel())
+            case .convert:
+                ConvertView(model: snapshot.isActive ? snapshot.convert : ConvertModel())
+            case .delivery:
+                DeliveryView(model: snapshot.isActive ? snapshot.delivery : DeliveryModel())
             case .project: ProjectView()
             case .rename: RenameView()
             case .subtitle: SubtitleView()
             }
         }
         .background { toolShortcuts }
-        .onAppear { refreshTools() }
+        .onAppear {
+            refreshTools()
+            Snapshot.runIfRequested()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshTools()
         }

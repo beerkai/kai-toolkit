@@ -66,7 +66,11 @@ final class DeliveryModel: ObservableObject {
 }
 
 struct DeliveryView: View {
-    @StateObject private var model = DeliveryModel()
+    @StateObject private var model: DeliveryModel
+
+    init(model: DeliveryModel = DeliveryModel()) {
+        _model = StateObject(wrappedValue: model)
+    }
 
     var body: some View {
         ToolPage(tool: .delivery) {

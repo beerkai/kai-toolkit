@@ -10,6 +10,11 @@ BUILD="${2:-1}"
 NAME="KaiToolkit"
 APP="dist/${NAME}.app"
 
+if [[ "$(uname)" == "Darwin" ]]; then
+  echo "▶︎ Uygulama ikonu üretiliyor…"
+  bash scripts/make-icon.sh
+fi
+
 echo "▶︎ Universal (arm64 + x86_64) release derleniyor…"
 swift build -c release --arch arm64 --arch x86_64
 BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"

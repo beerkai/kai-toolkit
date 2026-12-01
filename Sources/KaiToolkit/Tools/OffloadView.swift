@@ -141,7 +141,11 @@ final class OffloadModel: ObservableObject {
 
 struct OffloadView: View {
     @EnvironmentObject private var settings: AppSettings
-    @StateObject private var model = OffloadModel()
+    @StateObject private var model: OffloadModel
+
+    init(model: OffloadModel = OffloadModel()) {
+        _model = StateObject(wrappedValue: model)
+    }
 
     var body: some View {
         ToolPage(tool: .offload) {

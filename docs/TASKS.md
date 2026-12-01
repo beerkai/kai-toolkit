@@ -50,6 +50,6 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [x] **UI-6 — Teslim Kontrol ekranı:** dosya özet kartı + sonuç tablosu.
 - [x] **UI-7 — Proje Kur / Yeniden Adlandır / Altyazı** aynı iskelete.
 - [x] **UI-8 — Boş durumlar, hata mesajları, kapanış onayı;** isteğe bağlı son işler listesi.
-- [ ] **UI-9 — Uygulama ikonu + DMG arka planı** (Swift betiğiyle CI'da üretilir, KaiLabel'daki `make-icon.swift` gibi).
+- [x] **UI-9 — Uygulama ikonu + DMG arka planı** (Swift betiğiyle CI'da üretilir, KaiLabel'daki `make-icon.swift` gibi).
 - [ ] **TASK-L1** — İngilizce yerelleştirme (String Catalog).
 - [ ] **TASK-U1** — Güncelleme kontrolü (GitHub Releases, KaiLabel'daki `UpdateProbe` gibi).

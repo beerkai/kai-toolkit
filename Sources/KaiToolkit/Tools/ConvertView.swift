@@ -143,7 +143,11 @@ final class ConvertModel: ObservableObject {
 
 struct ConvertView: View {
     @EnvironmentObject private var settings: AppSettings
-    @StateObject private var model = ConvertModel()
+    @StateObject private var model: ConvertModel
+
+    init(model: ConvertModel = ConvertModel()) {
+        _model = StateObject(wrappedValue: model)
+    }
 
     var body: some View {
         ToolPage(tool: .convert) {
