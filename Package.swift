@@ -30,6 +30,12 @@ targets += [
     .executableTarget(
         name: "KaiToolkit",
         dependencies: ["KaiCore", "MediaKit", "OffloadKit", "ToolsKit", "SubtitleKit"]
+    ),
+
+    // Kart, disk ve medya olmadan CI'da çalışan uçtan uca testler.
+    .testTarget(
+        name: "IntegrationTests",
+        dependencies: ["KaiCore", "MediaKit", "OffloadKit"]
     )
 ]
 products += [.executable(name: "KaiToolkit", targets: ["KaiToolkit"])]

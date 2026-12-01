@@ -8,6 +8,9 @@ xcuserdata/
 DerivedData/
 *.prn
 
+# scripts/fixtures.sh üretir; büyük medya repoya girmez.
+/Fixtures
+
 # Ajan dosyaları repoya girmez.
 CLAUDE.md
 AGENTS.md

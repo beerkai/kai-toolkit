@@ -11,6 +11,10 @@ public struct FileCopier {
     public static let chunkSize = 8 * 1024 * 1024
     public static let partialExtension = "kaipart"
 
+    /// Geri okuma doğrulamasından hemen önce çağrılır; argüman `.kaipart` yoludur.
+    /// Yalnızca testler bozulma senaryosu için set eder. Üretimde nil kalır.
+    public static var afterWriteForTesting: ((URL) -> Void)?
+
     public enum CopyError: LocalizedError {
         case cannotOpenSource(String)
         case cannotCreate(String)
@@ -92,6 +96,7 @@ public struct FileCopier {
                 try? fm.removeItem(at: o.part)
                 continue
             }
+            FileCopier.afterWriteForTesting?(o.part)
             if verifyByReadBack {
                 do {
                     let readBack = try hashFile(o.part)
