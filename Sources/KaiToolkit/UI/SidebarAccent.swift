@@ -46,7 +46,6 @@ struct WindowControlTint: NSViewRepresentable {
 
     private func apply(_ view: NSView, color: NSColor?) {
         if let popup = view as? NSPopUpButton { popup.contentTintColor = color }
-        if let date = view as? NSDatePicker { date.contentTintColor = color }
         for child in view.subviews { apply(child, color: color) }
     }
 }
