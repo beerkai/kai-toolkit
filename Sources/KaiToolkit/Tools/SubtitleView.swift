@@ -11,7 +11,6 @@ struct SubtitleView: View {
     @State private var message: String?
     @State private var output: URL?
     @State private var task: Task<Void, Never>?
-    private let transcriber: Transcriber = UnavailableTranscriber()
 
     var body: some View {
         ToolPage(tool: .subtitle) {
@@ -73,7 +72,7 @@ struct SubtitleView: View {
         progress = 0
         let job = Task { @MainActor in
             do {
-                let doc = try await transcriber.transcribe(file, language: language == "auto" ? nil : language) { p in
+                let doc = try await WhisperTranscriber(model: model).transcribe(file, language: language == "auto" ? nil : language) { p in
                     Task { @MainActor in progress = p }
                 }
                 let out = file.deletingPathExtension().appendingPathExtension("\(language).srt")

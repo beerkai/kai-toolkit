@@ -6,9 +6,9 @@ doğrudan üreticisinden indirilir ve Kai Toolkit'in MIT lisansı altında yenid
 | Yazılım | Kaynak | Lisans | Ne zaman |
 |---|---|---|---|
 | FFmpeg / ffprobe 9.1 (Apple Silicon) | https://www.osxexperts.net/ — kaynak: https://github.com/FFmpeg/FFmpeg | GPL-2.0-or-later | Apple motorunun yapamadığı dönüşümde, kullanıcı onayıyla |
-| Whisper modelleri (planlanan) | https://huggingface.co/argmaxinc/whisperkit-coreml | MIT | Altyazı ilk kullanımda |
+| Whisper modelleri | https://huggingface.co/argmaxinc/whisperkit-coreml | MIT | Altyazı ilk kullanımda |
 
 İndirme adresleri ve SHA-256 değerleri: `Sources/KaiCore/Tools/ToolManifest.swift`.
 FFmpeg indirme yöntemi Nashi (orkunisitmak/nashi-app, MIT) projesindeki yaklaşımdan uyarlanmıştır.
 
-Planlanan kaynak bağımlılığı: argmax-oss-swift (WhisperKit), MIT — https://github.com/argmaxinc/argmax-oss-swift
+Kaynak bağımlılığı (yalnızca macOS hedefi): argmax-oss-swift 1.0 (WhisperKit), MIT — https://github.com/argmaxinc/argmax-oss-swift

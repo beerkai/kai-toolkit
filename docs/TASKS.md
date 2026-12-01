@@ -36,7 +36,7 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [ ] **TASK-R2** — Kamera metadata belirteçleri (`{reel}`, `{tc}`) — AVFoundation metadata'dan.
 
 ## Altyazı
-- [ ] **TASK-S1** — `argmax-oss-swift` (from: "1.0.0"), ürün `WhisperKit`. `WhisperTranscriber: Transcriber`.
+- [x] **TASK-S1** — `argmax-oss-swift` (from: "1.0.0"), ürün `WhisperKit`. `WhisperTranscriber: Transcriber`.
   Model adlarını https://huggingface.co/argmaxinc/whisperkit-coreml üzerinden doğrula. Model indirme ilerlemesi.
   Not: bağımlılık yalnızca macOS hedefinde (`#if os(macOS)` bloğu).
 - [ ] **TASK-S2** — Altyazı düzenleyici (satır düzelt, zaman kaydır) ve VTT dışa aktarma düğmesi.
