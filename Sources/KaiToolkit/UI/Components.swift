@@ -56,20 +56,21 @@ struct ToolPage<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
-            HStack(alignment: .top, spacing: 16) {
-                PageHeader(tool: tool)
-                if !steps.isEmpty {
-                    StepHints(steps: steps)
-                        .padding(.top, 4)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
+                HStack(alignment: .top, spacing: 16) {
+                    PageHeader(tool: tool)
+                    if !steps.isEmpty {
+                        StepHints(steps: steps)
+                            .padding(.top, 4)
+                    }
                 }
+                content
             }
-            content
+            .padding(.horizontal, Theme.pageHorizontal)
+            .padding(.vertical, Theme.pageVertical)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, Theme.pageHorizontal)
-        .padding(.vertical, Theme.pageVertical)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.windowBackground)
     }
 }

@@ -34,7 +34,6 @@ struct KaiToolkitApp: App {
                 .environmentObject(settings)
                 .modifier(AccentTint(accent: settings.accent))
                 .frame(minWidth: 1000, minHeight: 680)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .windowToolbarStyle(.unified)
 
