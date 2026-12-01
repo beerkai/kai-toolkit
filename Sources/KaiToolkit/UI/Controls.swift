@@ -293,7 +293,7 @@ struct KaiSegmentPicker<Selection: Hashable>: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
                 }
             }
             .padding(4)

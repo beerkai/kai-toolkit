@@ -10,6 +10,7 @@ struct ProjectView: View {
     @State private var parent: URL?
     @State private var message: String?
     @State private var created: URL?
+    @State private var confirmCreate = false
 
     private var template: ProjectTemplate {
         ProjectTemplate.builtIn.first { $0.id == templateID } ?? ProjectTemplate.builtIn[0]
@@ -23,24 +24,29 @@ struct ProjectView: View {
     }
 
     var body: some View {
-        ToolPage(tool: .project) {
+        ToolPage(tool: .project, steps: steps) {
             HStack(alignment: .top, spacing: 20) {
                 SectionCard(title: "Ayarlar") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Picker("Şablon", selection: $templateID) {
-                            ForEach(ProjectTemplate.builtIn) { Text($0.name).tag($0.id) }
-                        }
-                        TextField("Müşteri", text: $client).textFieldStyle(.roundedBorder)
-                        TextField("Proje", text: $project).textFieldStyle(.roundedBorder)
-                        DatePicker("Tarih", selection: $date, displayedComponents: .date)
-                        HStack {
+                        KaiMenuPicker(
+                            label: "Şablon",
+                            helpText: "Klasör ağacı şablondan gelir. Var olan klasörün üzerine yazılmaz.",
+                            selection: $templateID,
+                            options: ProjectTemplate.builtIn.map { KaiChoice(value: $0.id, title: $0.name) }
+                        )
+                        KaiField(label: "Müşteri", helpText: "Kök klasörün adında görünür.", prompt: "Müşteri", text: $client)
+                        KaiField(label: "Proje", helpText: "Boş bırakılırsa oluşturma açılmaz.", prompt: "Proje", text: $project)
+                        KaiDateField(label: "Tarih", helpText: "Klasör adındaki tarih.", date: $date)
+                        HStack(alignment: .center, spacing: 8) {
                             Text(parent?.path ?? "Konum seçilmedi")
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .foregroundStyle(parent == nil ? .secondary : .primary)
+                                .foregroundStyle(parent == nil ? Theme.secondaryLabel : Theme.label)
+                                .help(parent?.path ?? "Klasörlerin oluşturulacağı üst dizin")
                             Spacer()
-                            Button("Seç…") { pickParent() }
-                                .keyboardShortcut("o", modifiers: .command)
+                            KaiButton(title: "Konum seç", systemImage: "folder", role: .secondary, helpText: "Üst klasörü seçin. ⌘O", shortcut: KeyboardShortcut("o", modifiers: .command)) {
+                                pickParent()
+                            }
                         }
                     }
                 }
@@ -56,24 +62,66 @@ struct ProjectView: View {
                                 }
                             }
                             .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(Theme.label)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(minHeight: 220)
+                        .frame(minHeight: 180)
                     case .failure(let error):
-                        StatusBadge(text: "\(error)", kind: .fail)
+                        NoticeBanner(text: UserCopy.failed("Önizleme", error), kind: .fail)
                     }
                 }
             }
-            HStack {
-                if let created { Button("Finder'da göster") { revealInFinder(created) } }
-                Spacer()
-                Button("Klasörleri oluştur") { create() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(parent == nil || client.isEmpty || project.isEmpty)
+            if let message {
+                NoticeBanner(text: message, kind: created == nil ? .fail : .ok)
             }
-            if let message { StatusBadge(text: message, kind: created == nil ? .fail : .ok) }
+            HStack(alignment: .center, spacing: 12) {
+                if let hint = blockedReason {
+                    DisabledHint(text: hint)
+                }
+                Spacer(minLength: 12)
+                if let created {
+                    KaiButton(title: "Klasörü Finder'da göster", systemImage: "folder", role: .secondary, helpText: "Oluşan kök klasörü Finder'da seçer.") {
+                        revealInFinder(created)
+                    }
+                }
+                KaiButton(title: "Klasörleri oluştur", systemImage: "folder.badge.plus", role: .primary,
+                          helpText: "Önizlemedeki klasörleri seçilen konuma yazar. Üzerine yazmaz.", shortcut: .defaultAction) {
+                    confirmCreate = true
+                }
+                .disabled(blockedReason != nil)
+            }
         }
+        .alert("Klasörler oluşturulsun mu?", isPresented: $confirmCreate) {
+            Button("Oluştur") { create() }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text(confirmMessage)
+        }
+    }
+
+    private var steps: [StepHint] {
+        let named = !client.isEmpty && !project.isEmpty
+        let placed = parent != nil
+        return [
+            StepHint(id: 1, title: "Bilgiler", phase: named ? .done : .current),
+            StepHint(id: 2, title: "Konum", phase: placed ? .done : (named ? .current : .waiting)),
+            StepHint(id: 3, title: "Oluştur", phase: created != nil ? .done : (named && placed ? .current : .waiting))
+        ]
+    }
+
+    private var blockedReason: String? {
+        if client.isEmpty { return "1. Müşteri adını yazın. Önizleme yer tutucu kullanır; oluşturma gerçek adı ister." }
+        if project.isEmpty { return "1. Proje adını yazın." }
+        if parent == nil { return "2. Konum: klasörlerin yazılacağı üst dizini seçin." }
+        if case .failure = plan { return "Şablon önizlemesi hatalı. Alanları kontrol edin." }
+        return nil
+    }
+
+    private var confirmMessage: String {
+        if case .success(let planned) = plan {
+            return "«\(planned.rootName)» ve \(planned.folders.count) alt klasör yazılır. Aynı ad varsa üzerine yazılmaz."
+        }
+        return "Önizlemedeki klasörler seçilen konuma yazılır. Var olan klasörün üzerine yazılmaz."
     }
 
     private func pickParent() {
@@ -104,8 +152,8 @@ struct ProjectView: View {
             RecentJobs.shared.record(tool: "Proje Kur", summary: p.rootName, succeeded: true)
         } catch {
             created = nil
-            message = error.localizedDescription
-            RecentJobs.shared.record(tool: "Proje Kur", summary: error.localizedDescription, succeeded: false)
+            message = UserCopy.failed("Klasör oluşturma", error)
+            RecentJobs.shared.record(tool: "Proje Kur", summary: message ?? "", succeeded: false)
         }
     }
 }

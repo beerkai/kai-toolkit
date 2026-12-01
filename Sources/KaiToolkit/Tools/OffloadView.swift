@@ -117,9 +117,10 @@ final class OffloadModel: ObservableObject {
             } catch {
                 await MainActor.run {
                     self?.isRunning = false
-                    self?.errorMessage = error.localizedDescription
+                    let message = UserCopy.failed("Yedekleme", error)
+                    self?.errorMessage = message
                     WorkSession.shared.end()
-                    RecentJobs.shared.record(tool: "Kart Yedekle", summary: error.localizedDescription, succeeded: false)
+                    RecentJobs.shared.record(tool: "Kart Yedekle", summary: message, succeeded: false)
                 }
             }
         }
@@ -142,6 +143,7 @@ final class OffloadModel: ObservableObject {
 struct OffloadView: View {
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var model: OffloadModel
+    @State private var confirmCancel = false
 
     @MainActor
     init(model: OffloadModel? = nil) {
@@ -149,7 +151,7 @@ struct OffloadView: View {
     }
 
     var body: some View {
-        ToolPage(tool: .offload) {
+        ToolPage(tool: .offload, steps: steps) {
             HStack(alignment: .top, spacing: 20) {
                 SectionCard(title: "Kaynak") { sourceCard }
                 SectionCard(title: "Hedefler") { destinationCard }
@@ -158,21 +160,23 @@ struct OffloadView: View {
 
             SectionCard(title: "Ayarlar") {
                 HStack(alignment: .top, spacing: 16) {
-                    labeled("Proje") {
-                        TextField("Proje", text: $model.project)
-                            .textFieldStyle(.roundedBorder)
-                    }
-                    labeled("Kart etiketi") {
-                        TextField("Kart", text: $model.card)
-                            .textFieldStyle(.roundedBorder)
-                    }
-                    labeled("Klasör") {
+                    KaiField(label: "Proje", helpText: "Klasör adında kullanılır. Boş bırakılırsa yalnızca tarih ve kart etiketi yazılır.", prompt: "Reklam", text: $model.project)
+                    KaiField(label: "Kart etiketi", helpText: "Kartın üzerindeki ad. Örnek: A001.", prompt: "A001", text: $model.card)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Klasör")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryLabel)
                         Text(folderPreview)
                             .font(.system(.body, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.label)
                             .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight, alignment: .leading)
+                            .help("Hedefte oluşacak klasör. Desen Ayarlar'dan değişir.")
+                        Text("Salt okunur önizleme")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryLabel)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .disabled(model.isRunning)
@@ -195,21 +199,73 @@ struct OffloadView: View {
             }
 
             if let message = model.errorMessage {
-                StatusBadge(text: message, kind: .fail)
+                NoticeBanner(text: message, kind: .fail)
             }
 
-            HStack {
-                Spacer()
-                if model.isRunning {
-                    Button("İptal") { model.cancel() }
-                        .keyboardShortcut(.cancelAction)
+            HStack(alignment: .center, spacing: 12) {
+                if let hint = blockedReason {
+                    DisabledHint(text: hint)
                 }
-                Button("Yedeklemeyi başlat") { model.start(settings: settings) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                Spacer(minLength: 12)
+                if model.isRunning {
+                    KaiButton(title: "İptal", systemImage: "stop.fill", role: .secondary, helpText: "Yarım kopyalar silinir. Kaynak karta dokunulmaz.", shortcut: .cancelAction) {
+                        confirmCancel = true
+                    }
+                } else if model.report != nil {
+                    KaiButton(title: "Raporu aç", systemImage: "doc.text", role: .secondary, helpText: "Doğrulama raporunu açar.") {
+                        model.openReport()
+                    }
+                    if let first = model.report?.destinationRoots.first {
+                        KaiButton(title: "Klasörü Finder'da göster", systemImage: "folder", role: .secondary, helpText: "Hedef klasörü Finder'da seçer.") {
+                            revealInFinder(URL(fileURLWithPath: first))
+                        }
+                    }
+                    KaiButton(title: "Yeni kart", systemImage: "plus", role: .primary, helpText: "Kaynağı temizler. Yeni bir kart seçebilirsiniz.", shortcut: .defaultAction) {
+                        model.newCard()
+                    }
+                } else {
+                    KaiButton(
+                        title: "Yedeklemeyi başlat",
+                        systemImage: "arrow.down.doc",
+                        role: .primary,
+                        helpText: "Kartı hedeflere kopyalar ve geri okuyarak doğrular. Kaynak silinmez.",
+                        shortcut: .defaultAction
+                    ) {
+                        model.start(settings: settings)
+                    }
                     .disabled(!model.canStart)
+                }
             }
         }
+        .alert("Yedekleme iptal edilsin mi?", isPresented: $confirmCancel) {
+            Button("İptal et", role: .destructive) { model.cancel() }
+            Button("Çalışmaya devam", role: .cancel) {}
+        } message: {
+            Text("Tamamlanmamış kopyalar silinir. Kaynak karta dokunulmaz.")
+        }
+    }
+
+    private var steps: [StepHint] {
+        let sourceDone = (model.scanSummary?.fileCount ?? 0) > 0
+        let destDone = !model.destinations.isEmpty && model.shortDestinations(pattern: settings.offloadFolderPattern).isEmpty
+        let finished = model.report != nil
+        return [
+            StepHint(id: 1, title: "Kaynak", phase: sourceDone || finished ? .done : .current),
+            StepHint(id: 2, title: "Hedef", phase: finished || destDone ? .done : (sourceDone ? .current : .waiting)),
+            StepHint(id: 3, title: "Başlat", phase: finished ? .done : (model.canStart || model.isRunning ? .current : .waiting))
+        ]
+    }
+
+    private var blockedReason: String? {
+        if model.isRunning || model.report != nil { return nil }
+        if model.source == nil { return "1. Kaynak: kartı veya klasörü bırakın. Sistem dosyaları kopyalanmaz." }
+        if model.isScanning { return "Kart taranıyor. Dosya sayısı belli olunca başlatılabilir." }
+        if (model.scanSummary?.fileCount ?? 0) == 0 { return "Kopyalanacak dosya yok. .DS_Store ve ._ dosyaları sayılmaz." }
+        if model.destinations.isEmpty { return "2. Hedef: en az bir disk veya klasör ekleyin." }
+        if !model.shortDestinations(pattern: settings.offloadFolderPattern).isEmpty {
+            return "Bir hedefte yer yok. O hedefi kaldırın veya boşaltın; başlat o zaman açılır."
+        }
+        return nil
     }
 
     private var sourceCard: some View {
@@ -230,11 +286,11 @@ struct OffloadView: View {
                             }
                         }
                         Spacer()
-                        Button { model.chooseSource(nil) } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        if model.report == nil {
+                            KaiIconButton(systemImage: "xmark.circle.fill", label: "Kaynağı kaldır", helpText: "Seçilen kartı temizler. Diske dokunmaz.") {
+                                model.chooseSource(nil)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Kaldır")
                     }
                     if model.isScanning {
                         Text("Taranıyor…").font(.caption).foregroundStyle(.secondary)
@@ -244,7 +300,7 @@ struct OffloadView: View {
                     }
                 }
             } else {
-                DropZone(title: "Kartı ya da klasörü bırak", allowsDirectories: true, allowsMultiple: false, shortcut: "o") {
+                DropZone(title: "Kartı ya da klasörü bırak", detail: "Kök klasörü seçin. .DS_Store kopyalanmaz.", allowsDirectories: true, allowsMultiple: false, shortcut: "o") {
                     model.chooseSource($0.first)
                 }
             }
@@ -259,14 +315,19 @@ struct OffloadView: View {
                     url: destination,
                     freeBytes: OffloadEngine.freeSpace(at: destination),
                     insufficient: short.contains(destination.path),
-                    removable: VolumeInfo.isRemovable(destination)
+                    removable: VolumeInfo.isRemovable(destination),
+                    canRemove: model.report == nil
                 ) {
                     model.destinations.removeAll { $0 == destination }
                 }
             }
-            DropZone(title: "Hedef disk ya da klasör ekle", allowsDirectories: true, allowsMultiple: true) { urls in
-                for url in urls where !model.destinations.contains(url) {
-                    model.destinations.append(url)
+            if model.report == nil {
+                DropZone(title: model.destinations.isEmpty ? "Hedef disk ya da klasör ekle" : "Başka hedef ekle",
+                         detail: "Birden fazla disk seçebilirsiniz.",
+                         allowsDirectories: true, allowsMultiple: true) { urls in
+                    for url in urls where !model.destinations.contains(url) {
+                        model.destinations.append(url)
+                    }
                 }
             }
         }
@@ -280,36 +341,24 @@ struct OffloadView: View {
     }
 
     private func resultRow(_ report: OffloadReport) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: report.isSafeToFormat ? "checkmark.circle.fill" : "xmark.octagon.fill")
                     .font(.title)
-                    .foregroundStyle(report.isSafeToFormat ? Color.green : Color.red)
+                    .foregroundStyle(report.isSafeToFormat ? Theme.statusOK : Theme.statusFail)
                 Text(report.isSafeToFormat
                      ? "GÜVENLİ — kart formatlanabilir"
                      : "\(report.failedCount) dosyada sorun — FORMATLAMA")
                     .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.label)
             }
-            HStack(spacing: 8) {
-                Button("Raporu aç") { model.openReport() }
-                if let first = report.destinationRoots.first {
-                    Button("Finder'da göster") { revealInFinder(URL(fileURLWithPath: first)) }
-                }
-                Button("Yeni kart") { model.newCard() }
-            }
+            Text(report.isSafeToFormat
+                 ? "Kaynak silinmedi. Sonraki adım sağ altta: klasörü Finder'da açın veya yeni karta geçin."
+                 : "Formatlamayın. Raporu açıp sorunlu dosyaya bakın.")
+                .font(.callout)
+                .foregroundStyle(Theme.secondaryLabel)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
-    }
-
-    private func labeled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(CardChrome())
     }
 
     private func trailing(_ progress: OffloadProgress) -> String {

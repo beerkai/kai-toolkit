@@ -27,7 +27,7 @@ public struct UnavailableTranscriber: Transcriber {
 
 /// Hugging Face `argmaxinc/whisperkit-coreml` klasör adları (2026-12-01 ağaç listesiyle doğrulandı).
 /// Türkçe için "small" ve üstü önerilir.
-public enum WhisperModelChoice: String, CaseIterable, Sendable {
+public enum WhisperModelChoice: String, CaseIterable, Hashable, Sendable {
     case base = "openai_whisper-base"
     case small = "openai_whisper-small"
     case largeTurbo = "openai_whisper-large-v3-v20240930_turbo"

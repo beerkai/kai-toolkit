@@ -23,6 +23,9 @@ struct RenameView: View {
     @State private var cam = "A"
     @State private var counterStart = 1
     @State private var message: String?
+    @State private var messageOK = false
+    @State private var confirmApply = false
+    @State private var confirmClear = false
 
     private var plan: [RenameItem] {
         let inputs = rows.map { RenameInput(originalName: $0.url.lastPathComponent, date: $0.date) }
@@ -38,8 +41,10 @@ struct RenameView: View {
     }
 
     var body: some View {
-        ToolPage(tool: .rename) {
-            DropZone(title: "Dosyaları bırak", allowsDirectories: false, allowsMultiple: true, shortcut: "o") { urls in
+        let items = plan
+        ToolPage(tool: .rename, steps: steps(items)) {
+            DropZone(title: "Dosyaları bırak", detail: "Önizleme hemen güncellenir. Disk henüz değişmez.",
+                     allowsDirectories: false, allowsMultiple: true, shortcut: "o") { urls in
                 for url in urls where !rows.contains(where: { $0.url == url }) {
                     let created = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate
                     rows.append(RenameRow(url: url, date: created))
@@ -49,53 +54,87 @@ struct RenameView: View {
 
             SectionCard(title: "Ayarlar") {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("Desen", text: $pattern)
-                        .font(.system(.body, design: .monospaced))
-                        .textFieldStyle(.roundedBorder)
-                    Text("Belirteçler: {project} {scene} {take} {cam} {original} {date:yyyyMMdd} {counter:3}")
-                        .font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        TextField("Proje", text: $project).textFieldStyle(.roundedBorder)
-                        TextField("Sahne", text: $scene).textFieldStyle(.roundedBorder)
-                        TextField("Çekim", text: $take).textFieldStyle(.roundedBorder)
-                        TextField("Kamera", text: $cam).textFieldStyle(.roundedBorder)
-                        Stepper("Sayaç: \(counterStart)", value: $counterStart, in: 0...9999)
+                    KaiField(label: "Desen", helpText: "Belirteçler: {project} {scene} {take} {cam} {original} {date:yyyyMMdd} {counter:3}",
+                             prompt: "{project}_{counter:3}", text: $pattern, monospaced: true)
+                    HStack(alignment: .top, spacing: 8) {
+                        KaiField(label: "Proje", prompt: "Proje", text: $project)
+                        KaiField(label: "Sahne", prompt: "01", text: $scene)
+                        KaiField(label: "Çekim", prompt: "01", text: $take)
+                        KaiField(label: "Kamera", prompt: "A", text: $cam)
+                        KaiStepper(label: "Sayaç", helpText: "İlk numara", value: $counterStart, range: 0...9999)
                     }
                 }
             }
 
-            let items = plan
             SectionCard(title: "Önizleme") {
                 if rows.isEmpty {
-                    EmptyState(symbol: "character.cursor.ibeam", title: "Dosya yok", detail: "Yeniden adlandırılacak dosyaları bırak.")
+                    EmptyState(symbol: "character.cursor.ibeam", title: "Dosya yok", detail: "1. Dosya bırakın. 2. Deseni kontrol edin. 3. Yeniden adlandırın. Önce önizleme, sonra onay.")
                 } else {
                     Table(items.enumerated().map { RenamePlanRow(id: $0.offset, item: $0.element) }) {
-                        TableColumn("Şimdiki ad") { (row: RenamePlanRow) in Text(row.item.originalName) }
+                        TableColumn("Şimdiki ad") { (row: RenamePlanRow) in Text(row.item.originalName).help(row.item.originalName) }
                         TableColumn("Yeni ad") { (row: RenamePlanRow) in
                             HStack {
                                 Text(row.item.newName.isEmpty ? "—" : row.item.newName)
                                     .font(.system(.body, design: .monospaced))
                                 if let conflict = row.item.conflict {
                                     StatusBadge(text: conflictText(conflict), kind: .fail)
+                                        .help(conflictText(conflict))
                                 }
                             }
                         }
                     }
-                    .frame(minHeight: 200)
+                    .frame(minHeight: 160)
                 }
             }
 
-            HStack {
-                Button("Listeyi temizle") { rows.removeAll(); message = nil }
-                    .disabled(rows.isEmpty)
-                Spacer()
-                Button("Yeniden adlandır") { apply(items) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(rows.isEmpty || RenamePlanner.hasConflicts(items))
+            if let message {
+                NoticeBanner(text: message, kind: messageOK ? .ok : .fail)
             }
-            if let message { StatusBadge(text: message, kind: .neutral) }
+
+            HStack(alignment: .center, spacing: 12) {
+                if let hint = blockedReason(items) {
+                    DisabledHint(text: hint)
+                }
+                Spacer(minLength: 12)
+                KaiButton(title: "Listeyi temizle", systemImage: "trash", role: .destructive, helpText: "Yalnızca listeyi boşaltır. Diskteki adlar değişmez.") {
+                    confirmClear = true
+                }
+                .disabled(rows.isEmpty)
+                KaiButton(title: "Yeniden adlandır", systemImage: "character.cursor.ibeam", role: .primary,
+                          helpText: "Dosya adlarını değiştirir. Geri alma kaydı klasöre yazılır.", shortcut: .defaultAction) {
+                    confirmApply = true
+                }
+                .disabled(blockedReason(items) != nil)
+            }
         }
+        .alert("Dosyalar yeniden adlandırılsın mı?", isPresented: $confirmApply) {
+            Button("Yeniden adlandır") { apply(items) }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text("\(rows.count) dosyanın adı değişir. Geri alma kaydı .kai-rename-undo.csv olarak klasöre yazılır.")
+        }
+        .alert("Liste temizlensin mi?", isPresented: $confirmClear) {
+            Button("Temizle", role: .destructive) { rows.removeAll(); message = nil }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text("Listedeki dosyalar kalkar. Diskteki adlara dokunulmaz.")
+        }
+    }
+
+    private func steps(_ items: [RenameItem]) -> [StepHint] {
+        let hasFiles = !rows.isEmpty
+        let ready = hasFiles && !RenamePlanner.hasConflicts(items)
+        return [
+            StepHint(id: 1, title: "Dosyalar", phase: hasFiles ? .done : .current),
+            StepHint(id: 2, title: "Desen", phase: hasFiles ? (RenamePlanner.hasConflicts(items) ? .current : .done) : .waiting),
+            StepHint(id: 3, title: "Adlandır", phase: ready ? .current : .waiting)
+        ]
+    }
+
+    private func blockedReason(_ items: [RenameItem]) -> String? {
+        if rows.isEmpty { return "1. Dosyalar: adlandırılacak klipleri bırakın. Disk, onaydan önce değişmez." }
+        if RenamePlanner.hasConflicts(items) { return "Aynı ada çıkan dosya var. Deseni veya sayacı değiştirin; kırmızı rozet kalkınca adlandırma açılır." }
+        return nil
     }
 
     private func conflictText(_ c: RenameConflict) -> String {
@@ -124,10 +163,12 @@ struct RenameView: View {
                 try? log.write(to: folder.appendingPathComponent(".kai-rename-undo.csv"), atomically: true, encoding: .utf8)
             }
             message = "\(done) dosya yeniden adlandırıldı. Geri alma kaydı klasöre yazıldı."
+            messageOK = true
             RecentJobs.shared.record(tool: "Yeniden Adlandır", summary: "\(done) dosya", succeeded: true)
             rows.removeAll()
         } catch {
-            message = "Hata: \(error.localizedDescription). Yarım kalan adlar \".kai-rename-\" ile başlar; geri alma kaydına bak."
+            message = "Yeniden adlandırma yarım kaldı. \(error.localizedDescription) Yarım kalan adlar «.kai-rename-» ile başlar; .kai-rename-undo.csv dosyasına bakın."
+            messageOK = false
             RecentJobs.shared.record(tool: "Yeniden Adlandır", summary: error.localizedDescription, succeeded: false)
         }
     }

@@ -51,5 +51,7 @@ Kod derleyicisiz yazıldı. **TASK-00 her şeyden önce gelir.** Her görev = bi
 - [x] **UI-7 — Proje Kur / Yeniden Adlandır / Altyazı** aynı iskelete.
 - [x] **UI-8 — Boş durumlar, hata mesajları, kapanış onayı;** isteğe bağlı son işler listesi.
 - [x] **UI-9 — Uygulama ikonu + DMG arka planı** (Swift betiğiyle CI'da üretilir, KaiLabel'daki `make-icon.swift` gibi).
+- [x] **UI-10 — Kendi bileşen dili.** Buton, alan, menü, segment ve onay kutusu `UI/` altında; ölçü ve renk `Theme` jetonlarından.
+- [x] **UI-11 — Kullanıcı dostu tur.** Adım ipuçları, devre dışı nedeni, onay, bitmiş ekranda hedef ekleme gizli, boyutlar `1,2 GB`.
 - [ ] **TASK-L1** — İngilizce yerelleştirme (String Catalog).
 - [ ] **TASK-U1** — Güncelleme kontrolü (GitHub Releases, KaiLabel'daki `UpdateProbe` gibi).

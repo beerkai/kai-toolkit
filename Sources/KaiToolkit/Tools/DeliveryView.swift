@@ -48,8 +48,9 @@ final class DeliveryModel: ObservableObject {
             } catch is CancellationError {
                 RecentJobs.shared.record(tool: "Teslim Kontrol", summary: "İptal edildi", succeeded: false)
             } catch {
-                self.error = error.localizedDescription
-                RecentJobs.shared.record(tool: "Teslim Kontrol", summary: error.localizedDescription, succeeded: false)
+                let message = UserCopy.failed("Kontrol", error)
+                self.error = message
+                RecentJobs.shared.record(tool: "Teslim Kontrol", summary: message, succeeded: false)
             }
             status = nil
             loudnessProgress = nil
@@ -74,13 +75,14 @@ struct DeliveryView: View {
     }
 
     var body: some View {
-        ToolPage(tool: .delivery) {
+        ToolPage(tool: .delivery, steps: steps) {
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 12) {
                     if let info = model.info {
                         fileCard(info)
                     } else {
                         DropZone(title: model.file?.lastPathComponent ?? "Export dosyasını bırak",
+                                 detail: "Tek dosya. Kontrol kendiliğinden başlar.",
                                  allowsDirectories: false, allowsMultiple: false, shortcut: "o") {
                             model.choose($0.first)
                         }
@@ -90,31 +92,21 @@ struct DeliveryView: View {
                 .frame(maxWidth: 360)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Picker("Şartname", selection: $model.specID) {
-                        ForEach(DeliverySpec.builtIn) { spec in
-                            Text(spec.name).tag(spec.id)
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    KaiMenuPicker(
+                        label: "Şartname",
+                        helpText: model.spec.note ?? "Dosya bu kurallara göre tek tek karşılaştırılır.",
+                        selection: $model.specID,
+                        options: DeliverySpec.builtIn.map { KaiChoice(value: $0.id, title: $0.name) }
+                    )
                     .onChange(of: model.specID) { _, _ in model.recheck() }
-                    if let note = model.spec.note {
-                        Text(note).font(.caption).foregroundStyle(.secondary)
-                    }
                     if let status = model.status {
                         VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                if model.loudnessProgress == nil { ProgressView().controlSize(.small) }
-                                Text(status).font(.caption)
-                            }
-                            if let fraction = model.loudnessProgress {
-                                ProgressView(value: fraction)
-                            }
+                            Text(status).font(.caption).foregroundStyle(Theme.secondaryLabel)
+                            KaiProgress(fraction: model.loudnessProgress)
                         }
                     }
                     if model.file == nil {
-                        Text("Kontrol edilecek export'u soldan seç.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
+                        DisabledHint(text: "1. Dosya: export'u soldan bırakın. 2. Şartnameyi seçin. Sonuç tablosu kendiliğinden dolar.")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,6 +115,7 @@ struct DeliveryView: View {
             if let verdict = model.verdict {
                 StatusBadge(text: verdict.summary,
                             kind: verdict.hasFailures ? .fail : (verdict.hasWarnings ? .warn : .ok))
+                    .help(verdict.hasFailures ? "Kırmızı satırlar teslimi engeller." : "Yeşil satırlar şartnameyle uyumlu.")
                 Table(verdict.checks) {
                     TableColumn("Kontrol") { (check: DeliveryCheck) in Text(check.title) }
                     TableColumn("Beklenen") { (check: DeliveryCheck) in Text(check.expected) }
@@ -132,15 +125,26 @@ struct DeliveryView: View {
                         case .pass: StatusBadge(text: "Uygun", kind: .ok)
                         case .warn: StatusBadge(text: "Uyarı", kind: .warn)
                         case .fail: StatusBadge(text: "Uygun değil", kind: .fail)
-                        case .skipped: StatusBadge(text: "—", kind: .neutral)
+                        case .skipped: StatusBadge(text: "Ölçülmedi", kind: .neutral)
                         }
                     }
                 }
-                .frame(minHeight: 260)
+                .frame(minHeight: 220)
             }
 
-            if let error = model.error { StatusBadge(text: error, kind: .fail) }
+            if let error = model.error { NoticeBanner(text: error, kind: .fail) }
         }
+    }
+
+    private var steps: [StepHint] {
+        let hasFile = model.info != nil
+        let checking = model.status != nil
+        let done = model.verdict != nil
+        return [
+            StepHint(id: 1, title: "Dosya", phase: hasFile ? .done : .current),
+            StepHint(id: 2, title: "Şartname", phase: hasFile ? .done : .waiting),
+            StepHint(id: 3, title: "Sonuç", phase: done ? .done : (checking || hasFile ? .current : .waiting))
+        ]
     }
 
     private func fileCard(_ info: MediaInfo) -> some View {
@@ -152,8 +156,9 @@ struct DeliveryView: View {
                     .font(.body.weight(.semibold))
                     .lineLimit(2)
                 Spacer()
-                Button("Değiştir") { model.choose(nil) }
-                    .buttonStyle(.borderless)
+                KaiButton(title: "Değiştir", systemImage: "arrow.triangle.2.circlepath", role: .secondary, helpText: "Başka bir export seçmek için dosyayı temizler.") {
+                    model.choose(nil)
+                }
             }
             summaryLine("Kapsayıcı", info.container.uppercased())
             if let video = info.video.first {
@@ -166,13 +171,10 @@ struct DeliveryView: View {
             summaryLine("Süre", Timecode.duration(info.durationSeconds))
             summaryLine("Boyut", ByteFormat.string(info.fileSize))
             if let loudness = info.loudness?.integratedLUFS {
-                summaryLine("LUFS", String(format: "%.1f", loudness))
+                summaryLine("LUFS", LocaleNumber.string(loudness))
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
+        .modifier(CardChrome())
     }
 
     private func summaryLine(_ title: String, _ value: String) -> some View {

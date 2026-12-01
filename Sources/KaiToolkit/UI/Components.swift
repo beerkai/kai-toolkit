@@ -174,6 +174,7 @@ struct VolumeRow: View {
     var freeBytes: Int64?
     var insufficient = false
     var removable = true
+    var canRemove = true
     let onRemove: () -> Void
 
     var body: some View {
@@ -192,8 +193,10 @@ struct VolumeRow: View {
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryLabel)
             }
-            KaiIconButton(systemImage: "xmark.circle.fill", label: "Kaldır", helpText: "Bu hedefi listeden çıkarır. Diske yazılmış dosyaya dokunmaz.") {
-                onRemove()
+            if canRemove {
+                KaiIconButton(systemImage: "xmark.circle.fill", label: "Kaldır", helpText: "Bu hedefi listeden çıkarır. Diske yazılmış dosyaya dokunmaz.") {
+                    onRemove()
+                }
             }
         }
     }

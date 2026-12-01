@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Tek vurgu jetonu. Varsayılan sistem rengidir; başka dosyada sabit vurgu yazılmaz.
-enum AppAccent: String, CaseIterable, Identifiable {
+enum AppAccent: String, CaseIterable, Identifiable, Hashable {
     case system
     case kaiGold
     case graphite

@@ -64,7 +64,7 @@ final class ConvertModel: ObservableObject {
                 }
                 ffmpegInstalled = ToolLocator.ffmpeg != nil
             } catch {
-                message = error.localizedDescription
+                message = UserCopy.failed("FFmpeg kurulumu", error)
             }
             installing = false
             installFraction = nil
@@ -95,7 +95,7 @@ final class ConvertModel: ObservableObject {
                         }
                         jobs[index].state = .done(output)
                     } catch {
-                        jobs[index].state = .failed(error.localizedDescription)
+                        jobs[index].state = .failed(UserCopy.failed("Dönüştürme", error))
                     }
                 case .use(.ffmpeg):
                     jobs[index].engine = .ffmpeg
@@ -108,7 +108,7 @@ final class ConvertModel: ObservableObject {
                         }
                         jobs[index].state = .done(output)
                     } catch {
-                        jobs[index].state = .failed(error.localizedDescription)
+                        jobs[index].state = .failed(UserCopy.failed("Dönüştürme", error))
                     }
                 case .needsFFmpeg:
                     jobs[index].state = .failed("Bu dönüşüm için FFmpeg gerekli.")
@@ -144,6 +144,7 @@ final class ConvertModel: ObservableObject {
 struct ConvertView: View {
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var model: ConvertModel
+    @State private var confirmCancel = false
 
     @MainActor
     init(model: ConvertModel? = nil) {
@@ -151,24 +152,26 @@ struct ConvertView: View {
     }
 
     var body: some View {
-        ToolPage(tool: .convert) {
-            DropZone(title: "Video ya da ses dosyalarını bırak", allowsDirectories: false, allowsMultiple: true, shortcut: "o") {
+        ToolPage(tool: .convert, steps: steps) {
+            DropZone(title: "Video ya da ses dosyalarını bırak", detail: "Birden fazla dosya seçebilirsiniz. Kaynağın üzerine yazılmaz.",
+                     allowsDirectories: false, allowsMultiple: true, shortcut: "o") {
                 model.add($0)
             }
             .disabled(model.isRunning)
 
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .top, spacing: 16) {
                 Text(model.preset.detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Picker("Hedef format", selection: $model.presetID) {
-                    ForEach(TranscodePreset.builtIn) { preset in
-                        Text(preset.name).tag(preset.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                .frame(maxWidth: 280)
+                    .foregroundStyle(Theme.secondaryLabel)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 22)
+                KaiMenuPicker(
+                    label: "Hedef format",
+                    helpText: "Çıktı kaynağın yanına, yeni bir adla yazılır.",
+                    selection: $model.presetID,
+                    options: TranscodePreset.builtIn.map { KaiChoice(value: $0.id, title: $0.name) }
+                )
+                .frame(maxWidth: 320)
                 .disabled(model.isRunning)
             }
 
@@ -177,11 +180,11 @@ struct ConvertView: View {
             }
 
             if model.jobs.isEmpty {
-                EmptyState(symbol: "film.stack", title: "Kuyruk boş", detail: "Dönüştürülecek video ya da ses dosyalarını bırak.")
+                EmptyState(symbol: "film.stack", title: "Kuyruk boş", detail: "1. Dosya bırakın. 2. Formatı seçin. 3. Dönüştür'e basın.")
             } else {
                 Table(model.jobs) {
                     TableColumn("Dosya") { (job: ConvertJob) in
-                        Text(job.input.lastPathComponent).lineLimit(1)
+                        Text(job.input.lastPathComponent).lineLimit(1).help(job.input.path)
                     }
                     TableColumn("Format") { (_: ConvertJob) in
                         Text(model.preset.name).lineLimit(1)
@@ -193,45 +196,93 @@ struct ConvertView: View {
                         stateView(job.state)
                     }
                 }
-                .frame(minHeight: 220)
+                .frame(minHeight: 180)
             }
 
-            HStack {
-                Spacer()
-                if model.isRunning {
-                    Button("İptal") { model.cancel() }
-                        .keyboardShortcut(.cancelAction)
-                } else {
-                    Button("Bitenleri temizle") { model.clearFinished() }
-                        .disabled(model.jobs.isEmpty)
+            if let message = model.message { NoticeBanner(text: message, kind: .fail) }
+
+            HStack(alignment: .center, spacing: 12) {
+                if let hint = blockedReason {
+                    DisabledHint(text: hint)
                 }
-                Button("Dönüştür") { model.start(preference: settings.enginePreference) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.jobs.isEmpty || model.isRunning)
+                Spacer(minLength: 12)
+                if model.isRunning {
+                    KaiButton(title: "İptal", systemImage: "stop.fill", role: .secondary, helpText: "Süren dönüşüm durur. Bitmiş dosyalar kalır.", shortcut: .cancelAction) {
+                        confirmCancel = true
+                    }
+                } else {
+                    KaiButton(title: "Bitenleri temizle", systemImage: "trash", role: .destructive, helpText: "Listeden biten ve hatalı satırları siler. Dosyalara dokunmaz.") {
+                        model.clearFinished()
+                    }
+                    .disabled(!hasFinished)
+                    KaiButton(title: "Dönüştür", systemImage: "arrow.triangle.2.circlepath", role: .primary,
+                              helpText: "Bekleyen dosyaları seçilen formata çevirir. Kaynak silinmez.", shortcut: .defaultAction) {
+                        model.start(preference: settings.enginePreference)
+                    }
+                    .disabled(blockedReason != nil)
+                }
             }
-            if let message = model.message { StatusBadge(text: message, kind: .fail) }
         }
+        .alert("Dönüştürme iptal edilsin mi?", isPresented: $confirmCancel) {
+            Button("İptal et", role: .destructive) { model.cancel() }
+            Button("Çalışmaya devam", role: .cancel) {}
+        } message: {
+            Text("Süren dosya yarım kalabilir. Bitmiş çıktılar durur. Kaynak silinmez.")
+        }
+    }
+
+    private var hasFinished: Bool {
+        model.jobs.contains { job in
+            if case .waiting = job.state { return false }
+            if case .running = job.state { return false }
+            return true
+        }
+    }
+
+    private var steps: [StepHint] {
+        let hasFiles = !model.jobs.isEmpty
+        let ready = hasFiles && !model.needsFFmpeg(preference: settings.enginePreference) || (hasFiles && model.ffmpegInstalled)
+        let started = model.isRunning || model.doneCount > 0
+        return [
+            StepHint(id: 1, title: "Dosya", phase: hasFiles ? .done : .current),
+            StepHint(id: 2, title: "Format", phase: hasFiles ? .done : .waiting),
+            StepHint(id: 3, title: "Dönüştür", phase: started ? .current : (ready && hasFiles ? .current : .waiting))
+        ]
+    }
+
+    private var blockedReason: String? {
+        if model.isRunning { return nil }
+        if model.jobs.isEmpty { return "1. Dosya: video veya ses bırakın. Kaynağın üzerine yazılmaz." }
+        if model.needsFFmpeg(preference: settings.enginePreference) && !model.ffmpegInstalled {
+            return "Bu format FFmpeg ister. İndirme bitmeden Dönüştür açılmaz."
+        }
+        let waiting = model.jobs.contains { $0.state == .waiting }
+        if !waiting { return "Bekleyen dosya yok. Yeni dosya bırakın veya listeyi temizleyin." }
+        return nil
     }
 
     private var ffmpegBanner: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "shippingbox")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Theme.statusWarn)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Bu format için FFmpeg gerekiyor. Bir kez indirilir, SHA-256 ile doğrulanır.")
+                    .foregroundStyle(Theme.label)
                 if let fraction = model.installFraction {
-                    ProgressView(value: fraction)
+                    KaiProgress(fraction: fraction)
                         .frame(maxWidth: 280)
                 }
             }
             Spacer()
-            Button(model.installing ? "İndiriliyor…" : "FFmpeg'i indir") { model.installFFmpeg() }
-                .disabled(model.installing)
+            KaiButton(title: model.installing ? "İndiriliyor…" : "FFmpeg'i indir", systemImage: "arrow.down.circle", role: .secondary,
+                      helpText: "FFmpeg ve ffprobe indirilir, özeti doğrulanır, sonra kurulur.") {
+                model.installFFmpeg()
+            }
+            .disabled(model.installing)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.35), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Theme.radiusCard).fill(Theme.statusWarn.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusCard).strokeBorder(Theme.statusWarn.opacity(0.35), lineWidth: 1))
     }
 
     @ViewBuilder
@@ -258,13 +309,11 @@ struct ConvertView: View {
         case .waiting:
             Text("Bekliyor").foregroundStyle(.secondary)
         case .running(let fraction):
-            if let fraction {
-                ProgressView(value: fraction).frame(width: 120)
-            } else {
-                ProgressView().controlSize(.small)
-            }
+            KaiProgress(fraction: fraction).frame(width: 120)
         case .done(let url):
-            Button("Göster") { revealInFinder(url) }
+            KaiButton(title: "Göster", systemImage: "folder", role: .secondary, helpText: "Çıktıyı Finder'da seçer.") {
+                revealInFinder(url)
+            }
         case .failed(let message):
             StatusBadge(text: "Hata", kind: .fail).help(message)
         }
