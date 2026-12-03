@@ -69,6 +69,26 @@ struct OpenSettingsButton: View {
         .accessibilityIdentifier("kai-open-settings")
         .accessibilityLabel("Ayarlar")
         .help("Ayarlar (⌘,)")
+        .background(MarkSettingsButton())
+    }
+}
+
+/// SwiftUI düğmesinin NSButton başlığı boş kalabiliyor. Kimliği AppKit düğmesine yazar.
+private struct MarkSettingsButton: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView(frame: .zero) }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            var view: NSView? = nsView
+            while let current = view {
+                if let button = current as? NSButton {
+                    button.identifier = NSUserInterfaceItemIdentifier("kai-open-settings")
+                    if button.title.isEmpty { button.title = "Ayarlar" }
+                    return
+                }
+                view = current.superview
+            }
+        }
     }
 }
 
