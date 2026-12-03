@@ -1,0 +1,43 @@
+# Ekran görüntüleri. Ana Build işine eklenmez; arayüz değişince ayrı çalışır.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/screenshots.yml"
+      - "scripts/screenshots.sh"
+      - "scripts/make-icon.swift"
+      - "scripts/make-icon.sh"
+      - "scripts/dmg-background.swift"
+      - "Sources/KaiToolkit/**"
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    # PR başlığında [skip shots] varken runner istemez. macOS kuyruğunda tek yer varken Build'in iptal olmaması için.
+    if: ${{ !contains(github.event.pull_request.title, '[skip shots]') }}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift sürümü
+        run: swift --version
+
+      - name: .app derle ve paketle
+        run: |
+          chmod +x scripts/bundle.sh scripts/screenshots.sh scripts/make-icon.sh
+          scripts/bundle.sh "0.1.0-dev" "${{ github.run_number }}"
+
+      - name: Ekran görüntüleri
+        run: scripts/screenshots.sh "$GITHUB_WORKSPACE/screenshots-out"
+
+      - name: Artifact yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kai-toolkit-screens
+          path: screenshots-out/*
+          if-no-files-found: warn

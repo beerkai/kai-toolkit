@@ -12,7 +12,7 @@ delivery QC with loudness, project folders, batch rename and on-device subtitles
 | **Teslim Kontrol** | Codec, çözünürlük, fps, ses ve **LUFS** değerlerini YouTube / Reels / EBU R128 / müşteri şartnamesiyle karşılaştırır |
 | **Proje Kur** | Müşteri + proje → standart klasör ağacı |
 | **Yeniden Adlandır** | Desenle toplu adlandırma, önizleme, çakışma kontrolü, geri alma kaydı |
-| **Altyazı** | Cihazda Whisper ile SRT *(yakında)* |
+| **Altyazı** | Cihazda Whisper ile SRT |
 
 ## Kurulum
 1. [Releases](../../releases/latest) sayfasından `KaiToolkit-x.y.z.dmg` indir, uygulamayı Applications'a sürükle.

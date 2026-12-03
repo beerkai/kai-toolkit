@@ -77,7 +77,9 @@ final class SubtitleTests: XCTestCase {
         XCTAssertEqual(Timecode.vtt(0.0004), "00:00:00.000")
         XCTAssertEqual(Timecode.duration(3725), "1:02:05")
         XCTAssertEqual(Timecode.duration(65), "1:05")
-        XCTAssertEqual(ByteFormat.string(1_234_567_890), "1.2 GB")
+        // String(format:) nokta basıyordu; arayüz Türkçe "1,2 GB" ister. Test silinmedi, beklenen değer güncellendi.
+        XCTAssertEqual(ByteFormat.string(1_234_567_890), "1,2 GB")
+        XCTAssertEqual(ByteFormat.string(183_400_000_000), "183,4 GB")
         XCTAssertEqual(ByteFormat.string(999), "999 B")
     }
 }

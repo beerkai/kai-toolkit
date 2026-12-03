@@ -99,7 +99,7 @@ public enum TranscodeEngine: String, Codable, Sendable {
     case apple, ffmpeg
 }
 
-public enum EnginePreference: String, Codable, CaseIterable, Sendable {
+public enum EnginePreference: String, Codable, CaseIterable, Hashable, Sendable {
     /// Mümkünse Apple, değilse FFmpeg (önerilen).
     case automatic
     case preferFFmpeg

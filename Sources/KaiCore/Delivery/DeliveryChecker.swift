@@ -148,7 +148,7 @@ public enum DeliveryChecker {
         return names.filter { seen.insert($0).inserted }.sorted().joined(separator: " / ")
     }
 
-    static func fps(_ v: Double) -> String {
+    public static func fps(_ v: Double) -> String {
         abs(v - v.rounded()) < 0.001 ? String(format: "%.0f fps", v) : String(format: "%.3f fps", v)
     }
 

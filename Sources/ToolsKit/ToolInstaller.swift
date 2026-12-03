@@ -45,7 +45,7 @@ public enum ToolInstaller {
 
         public var errorDescription: String? {
             switch self {
-            case .unsupportedArchitecture: return "FFmpeg indirmesi yalnızca Apple Silicon için. Intel Mac'te Homebrew ile kurabilirsin."
+            case .unsupportedArchitecture: return "Bu indirme bu Mac'in işlemcisine uygun değil."
             case .download(let m): return "İndirme başarısız: \(m)"
             case .hashMismatch: return "İndirilen dosyanın doğrulaması tutmadı; güvenlik için kurulmadı."
             case .unzip(let m): return "Arşiv açılamadı: \(m)"
@@ -58,17 +58,19 @@ public enum ToolInstaller {
         if spec.architecture == "arm64" && !ToolLocator.isAppleSilicon { throw InstallError.unsupportedArchitecture }
         guard let url = URL(string: spec.url) else { throw InstallError.download("geçersiz adres") }
 
-        let (tempFile, response): (URL, URLResponse)
+        let downloader = DownloadProgressSession { fraction in
+            progress?(fraction * 0.85)
+        }
+        let tempFile: URL
         do {
-            (tempFile, response) = try await URLSession.shared.download(from: url)
+            tempFile = try await downloader.download(url)
+        } catch let error as InstallError {
+            throw error
         } catch {
             throw InstallError.download(error.localizedDescription)
         }
         defer { try? FileManager.default.removeItem(at: tempFile) }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw InstallError.download("HTTP \(http.statusCode)")
-        }
-        progress?(0.7)
+        progress?(0.9)
 
         let actual = try sha256(of: tempFile)
         guard actual == spec.sha256.lowercased() else {
@@ -100,6 +102,70 @@ public enum ToolInstaller {
         return dest
     }
 
+    /// DMG'yi doğrular, salt okunur bağlar, `.app` paketini Tools klasörüne kopyalar, sonra ayırır.
+    public static func installDiskImage(_ spec: DiskImageSpec, progress: ((Double) -> Void)? = nil) async throws -> URL {
+        if spec.architecture == "arm64" && !ToolLocator.isAppleSilicon { throw InstallError.unsupportedArchitecture }
+        if spec.architecture == "x86_64" && ToolLocator.isAppleSilicon { throw InstallError.unsupportedArchitecture }
+        guard let url = URL(string: spec.url) else { throw InstallError.download("geçersiz adres") }
+        let downloader = DownloadProgressSession { fraction in progress?(fraction * 0.85) }
+        let tempFile = try await downloader.download(url)
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+        let actual = try sha256(of: tempFile)
+        guard actual == spec.sha256.lowercased() else {
+            throw InstallError.hashMismatch(expected: spec.sha256, actual: actual)
+        }
+        progress?(0.9)
+        let mount = try mountImage(tempFile)
+        defer { detachImage(mount) }
+        let app = mount.appendingPathComponent(spec.bundleName)
+        guard FileManager.default.fileExists(atPath: app.path) else {
+            throw InstallError.executableMissing(spec.bundleName)
+        }
+        try FileManager.default.createDirectory(at: ToolLocator.toolsDirectory, withIntermediateDirectories: true)
+        let dest = ToolLocator.toolsDirectory.appendingPathComponent(spec.bundleName)
+        if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
+        try FileManager.default.copyItem(at: app, to: dest)
+        removeQuarantine(dest)
+        progress?(1)
+        return dest
+    }
+
+    public static func removeInstalled(named name: String) throws {
+        let url = ToolLocator.toolsDirectory.appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let own = ToolLocator.toolsDirectory.path
+        guard url.path.hasPrefix(own) else { return }
+        try FileManager.default.removeItem(at: url)
+    }
+
+    private static func mountImage(_ dmg: URL) throws -> URL {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = ["attach", "-nobrowse", "-readonly", "-plist", dmg.path]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        guard process.terminationStatus == 0,
+              let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let entities = plist["system-entities"] as? [[String: Any]] else {
+            throw InstallError.unzip("DMG bağlanamadı")
+        }
+        for entity in entities {
+            if let point = entity["mount-point"] as? String { return URL(fileURLWithPath: point, isDirectory: true) }
+        }
+        throw InstallError.unzip("DMG bağlama noktası yok")
+    }
+
+    private static func detachImage(_ mount: URL) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = ["detach", mount.path, "-quiet"]
+        try? process.run()
+        process.waitUntilExit()
+    }
+
     static func sha256(of url: URL) throws -> String {
         let h = try FileHandle(forReadingFrom: url)
         defer { try? h.close() }
@@ -114,6 +180,59 @@ public enum ToolInstaller {
         guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) else { return nil }
         for case let u as URL in e where u.lastPathComponent == name { return u }
         return nil
+    }
+
+    /// İndirme bayt ilerlemesini `URLSessionDownloadDelegate` ile bildirir.
+    final class DownloadProgressSession: NSObject, URLSessionDownloadDelegate {
+        private let onProgress: (Double) -> Void
+        private var continuation: CheckedContinuation<URL, Error>?
+        private var storedFile: URL?
+        private var storedError: Error?
+        private lazy var session: URLSession = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+
+        init(onProgress: @escaping (Double) -> Void) {
+            self.onProgress = onProgress
+        }
+
+        func download(_ url: URL) async throws -> URL {
+            try await withCheckedThrowingContinuation { continuation in
+                self.continuation = continuation
+                self.session.downloadTask(with: url).resume()
+            }
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                        didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                        totalBytesExpectedToWrite: Int64) {
+            guard totalBytesExpectedToWrite > 0 else { return }
+            onProgress(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent("kai-dl-\(UUID().uuidString)")
+            do {
+                try FileManager.default.moveItem(at: location, to: dest)
+                storedFile = dest
+            } catch {
+                storedError = error
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            session.finishTasksAndInvalidate()
+            if let error {
+                continuation?.resume(throwing: error)
+            } else if let http = task.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                continuation?.resume(throwing: ToolInstaller.InstallError.download("HTTP \(http.statusCode)"))
+            } else if let storedError {
+                continuation?.resume(throwing: storedError)
+            } else if let storedFile {
+                continuation?.resume(returning: storedFile)
+            } else {
+                continuation?.resume(throwing: ToolInstaller.InstallError.download("dosya yok"))
+            }
+            continuation = nil
+        }
     }
 
     /// URLSession indirmeleri genelde karantina almaz; yine de temizle (yalnızca kendi indirdiğimiz dosya).

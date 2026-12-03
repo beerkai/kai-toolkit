@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreMedia
+import CoreGraphics
 import KaiCore
 
 /// AVFoundation ile medya dosyasının teknik bilgisini çıkarır.

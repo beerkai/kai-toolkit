@@ -29,13 +29,14 @@ public enum LoudnessReader {
         let channels = Int(asbd.mChannelsPerFrame)
 
         let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+        let outputSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMIsFloatKey: true,
             AVLinearPCMBitDepthKey: 32,
             AVLinearPCMIsNonInterleaved: false,
             AVLinearPCMIsBigEndianKey: false
-        ])
+        ]
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { throw ReadError.readerFailed("çıkış eklenemedi") }
         reader.add(output)

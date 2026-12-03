@@ -5,6 +5,10 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+    paths-ignore:
+      # Yalnızca ekran görüntüsü betiği değişince macOS derlemesini yeniden kuyruğa alma.
+      - ".github/workflows/screenshots.yml"
+      - "scripts/screenshots.sh"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,12 @@ jobs:
       - name: Swift sürümü
         run: swift --version
 
-      - name: Testler (KaiCore)
+      - name: Test klipleri
+        run: |
+          brew install ffmpeg
+          bash scripts/fixtures.sh
+
+      - name: Testler
         run: swift test
 
       - name: Sürüm bilgisi

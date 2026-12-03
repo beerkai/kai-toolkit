@@ -25,8 +25,9 @@ public struct UnavailableTranscriber: Transcriber {
     }
 }
 
-/// Önerilen Whisper modelleri (WhisperKit adlandırması). Türkçe için "small" ve üstü önerilir.
-public enum WhisperModelChoice: String, CaseIterable, Sendable {
+/// Hugging Face `argmaxinc/whisperkit-coreml` klasör adları (2026-12-01 ağaç listesiyle doğrulandı).
+/// Türkçe için "small" ve üstü önerilir.
+public enum WhisperModelChoice: String, CaseIterable, Hashable, Sendable {
     case base = "openai_whisper-base"
     case small = "openai_whisper-small"
     case largeTurbo = "openai_whisper-large-v3-v20240930_turbo"

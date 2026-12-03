@@ -11,8 +11,12 @@ var targets: [Target] = [
     .testTarget(name: "KaiCoreTests", dependencies: ["KaiCore"])
 ]
 var products: [Product] = []
+var dependencies: [Package.Dependency] = []
 
 #if os(macOS)
+dependencies += [
+    .package(url: "https://github.com/argmaxinc/argmax-oss-swift", from: "1.0.0")
+]
 targets += [
     // AVFoundation: medya analizi (probe), ses okuma → loudness, Apple motoruyla dönüştürme.
     .target(name: "MediaKit", dependencies: ["KaiCore"]),
@@ -23,13 +27,22 @@ targets += [
     // Harici araçlar: FFmpeg indirme (SHA-256 sabitlenmiş), bulma ve çalıştırma.
     .target(name: "ToolsKit", dependencies: ["KaiCore"]),
 
-    // Altyazı: Transcriber protokolü. WhisperKit entegrasyonu TASK-S1 (docs/TASKS.md).
-    .target(name: "SubtitleKit", dependencies: ["KaiCore"]),
+    // Altyazı. WhisperKit yalnızca bu macOS hedefinde; Linux KaiCore'a dokunmaz.
+    .target(name: "SubtitleKit", dependencies: [
+        "KaiCore",
+        .product(name: "WhisperKit", package: "argmax-oss-swift")
+    ]),
 
     // SwiftUI uygulaması.
     .executableTarget(
         name: "KaiToolkit",
         dependencies: ["KaiCore", "MediaKit", "OffloadKit", "ToolsKit", "SubtitleKit"]
+    ),
+
+    // Kart, disk ve medya olmadan CI'da çalışan uçtan uca testler.
+    .testTarget(
+        name: "IntegrationTests",
+        dependencies: ["KaiCore", "MediaKit", "OffloadKit"]
     )
 ]
 products += [.executable(name: "KaiToolkit", targets: ["KaiToolkit"])]
@@ -40,5 +53,6 @@ let package = Package(
     defaultLocalization: "tr",
     platforms: [.macOS(.v14)],
     products: products,
+    dependencies: dependencies,
     targets: targets
 )

@@ -1,7 +1,24 @@
 import Foundation
 
+public enum LocaleNumber {
+    /// Türkçe ondalık (virgül). `String(format:)` koşucunun dilini kullandığı için
+    /// POSIX ile yazılıp nokta virgüle çevrilir; CI'da da "1,2" kalır.
+    public static func string(_ value: Double, fractionDigits: Int = 1) -> String {
+        let posix: String
+        switch fractionDigits {
+        case 0:
+            posix = String(format: "%.0f", locale: Locale(identifier: "en_US_POSIX"), value)
+        case 2:
+            posix = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value)
+        default:
+            posix = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
+        }
+        return posix.replacingOccurrences(of: ".", with: ",")
+    }
+}
+
 public enum ByteFormat {
-    /// 1000 tabanlı (Finder ile aynı): "1,2 GB".
+    /// 1000 tabanlı (Finder ile aynı): "1,2 GB". Ayırıcı her zaman Türkçe virgüldür.
     public static func string(_ bytes: Int64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB"]
         var value = Double(bytes)
@@ -11,7 +28,7 @@ public enum ByteFormat {
             i += 1
         }
         if i == 0 { return "\(bytes) B" }
-        return String(format: "%.1f", value) + " " + units[i]
+        return LocaleNumber.string(value) + " " + units[i]
     }
 }
 
