@@ -50,6 +50,35 @@ struct WindowControlTint: NSViewRepresentable {
     }
 }
 
+/// Kenar çubuğundaki Ayarlar. `SettingsLink` SwiftUI Settings sahnesini açar.
+/// Eski `NSApp.sendAction(showSettingsWindow:)` `to: nil` ile first responder'dan
+/// başlar; SwiftUI düğmesi o zincirde sahneyi taşımaz, çağrı sessizce false döner.
+struct OpenSettingsButton: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        SettingsLink {
+            Label("Ayarlar", systemImage: "gearshape")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("kai-open-settings")
+        .help("Ayarlar (⌘,)")
+        .accessibilityAction { openSettings() }
+    }
+}
+
+struct SettingsMenuButton: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button("Ayarlar…") {
+            openSettings()
+        }
+        .keyboardShortcut(",", modifiers: .command)
+    }
+}
+
 struct SidebarToolRow: View {
     let tool: Tool
     let selected: Bool

@@ -35,16 +35,9 @@ struct ContentView: View {
                 .listStyle(.sidebar)
                 .tint(Theme.accent(accent, colorScheme))
                 .background(SidebarSystemHighlight(usesKaiRed: accent == .kaiRed))
-                Button {
-                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-                } label: {
-                    Label("Ayarlar", systemImage: "gearshape")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .help("Ayarlar (⌘,)")
+                OpenSettingsButton()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 sidebarFooter
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)

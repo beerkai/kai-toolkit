@@ -34,14 +34,12 @@ final class SnapshotDirector: ObservableObject {
         ]
         let preset = TranscodePreset.builtIn[0]
         convert.presetID = preset.id
-        let running = ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/foto.heic"), state: .running(0.4), category: .image, targetID: "image-jpeg")
         convert.jobs = [
+            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Stills/kapak.png"), state: .waiting, category: .image, targetID: "image-jpeg"),
             ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/C0001.MP4"), state: .waiting, category: .video, targetID: "h264-web"),
-            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Footage/C0002.MOV"), state: .done(URL(fileURLWithPath: "/tmp/C0002_web.mp4")), category: .video, targetID: "h264-web"),
-            running,
-            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Belgeler/notlar.docx"), state: .waiting, category: .document, targetID: "doc-pdf")
+            ConvertJob(input: URL(fileURLWithPath: "/Users/kai/Stills/plan.heic"), state: .waiting, category: .image, targetID: "image-png")
         ]
-        convert.pendingStopID = running.id
+        convert.pendingStopID = nil
         convert.sessionFolder = URL(fileURLWithPath: "/Users/kai/Footage/Donusturulen", isDirectory: true)
         paperwork.mode = .images
         paperwork.items = [
@@ -125,6 +123,49 @@ enum Snapshot {
         for tab in SettingsTab.allCases {
             try await shootSettings(tab.rawValue, tab: tab, window: window, dir: dir)
         }
+        try await openSettingsByClick(main: window, dir: dir)
+    }
+
+    /// Kenar çubuğundaki Ayarlar düğmesine basar ve açılan pencereyi kaydeder.
+    @MainActor
+    private static func openSettingsByClick(main: NSWindow, dir: URL) async throws {
+        main.makeKeyAndOrderFront(nil)
+        pump()
+        guard let button = findButton(in: main.contentView, identifier: "kai-open-settings", title: "Ayarlar") else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        button.performClick(nil)
+        for _ in 0..<40 {
+            pump()
+            let opened = NSApp.windows.first { window in
+                window !== main && window.contentView != nil && (window.isVisible || window.isKeyWindow)
+            }
+            if let opened {
+                opened.setContentSize(NSSize(width: 720, height: 640))
+                try await Task.sleep(nanoseconds: 400_000_000)
+                pump()
+                try write(opened, to: dir.appendingPathComponent("ayarlar-pencere.png"))
+                try Data("ok".utf8).write(to: dir.appendingPathComponent("SETTINGS_OPENED"))
+                return
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        throw CocoaError(.fileReadNoSuchFile)
+    }
+
+    private static func findButton(in view: NSView?, identifier: String, title: String) -> NSButton? {
+        guard let view else { return nil }
+        if let button = view as? NSButton {
+            let label = button.title.isEmpty ? (button.attributedTitle.string) : button.title
+            let access = button.accessibilityIdentifier() ?? ""
+            if access == identifier || label == title || label.hasPrefix("Ayarlar") {
+                return button
+            }
+        }
+        for child in view.subviews {
+            if let found = findButton(in: child, identifier: identifier, title: title) { return found }
+        }
+        return nil
     }
 
     @MainActor

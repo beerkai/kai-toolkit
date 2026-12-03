@@ -37,6 +37,11 @@ struct KaiToolkitApp: App {
                 .frame(minWidth: 1000, minHeight: 680)
         }
         .windowToolbarStyle(.unified)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                SettingsMenuButton()
+            }
+        }
 
         Settings {
             SettingsView()

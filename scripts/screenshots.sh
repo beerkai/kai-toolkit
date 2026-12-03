@@ -62,7 +62,7 @@ for f in offload.png offload-dark.png offload-bitti.png offload-bitti-dark.png \
          ayarlar-backup.png ayarlar-backup-dark.png \
          ayarlar-convert.png ayarlar-convert-dark.png \
          ayarlar-tools.png ayarlar-tools-dark.png \
-         ayarlar-appearance.png ayarlar-appearance-dark.png; do
+         ayarlar-appearance.png ayarlar-appearance-dark.png ayarlar-pencere.png; do
   if [[ -f "$OUT/$f" ]]; then
     sz=$(wc -c < "$OUT/$f" | tr -d ' ')
     echo "$f $sz bytes"
@@ -75,6 +75,11 @@ for f in offload.png offload-dark.png offload-bitti.png offload-bitti-dark.png \
     fail=1
   fi
 done
+
+if [[ ! -f "$OUT/SETTINGS_OPENED" ]]; then
+  echo "SETTINGS_OPENED EKSİK — Ayarlar düğmesi pencere açmadı" >&2
+  fail=1
+fi
 
 if [[ "$fail" -ne 0 ]]; then
   echo "app.log:" >&2
