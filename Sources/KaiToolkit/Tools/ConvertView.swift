@@ -308,7 +308,7 @@ final class ConvertModel: ObservableObject {
         do {
             switch job.category {
             case .image:
-                if target.id == "image-webp", !ImageFileConverter.canWriteWebP(), let ffmpeg = ToolLocator.ffmpeg {
+                if target.fileExtension.lowercased() == "webp", !ImageFileConverter.canWriteWebP(), let ffmpeg = ToolLocator.ffmpeg {
                     try await runFFmpegImage(ffmpeg, input: job.input, output: output, settings: settings)
                 } else if target.id == "image-pdf" {
                     try PDFComposer.imagesToPDF(files: [job.input], output: output, plan: settings.pdfPlan)
@@ -334,8 +334,23 @@ final class ConvertModel: ObservableObject {
     private func runFFmpegImage(_ ffmpeg: URL, input: URL, output: URL, settings: AppSettings) async throws {
         let process = Process()
         process.executableURL = ffmpeg
-        let quality = Int((1 - settings.imageQuality) * 100)
-        process.arguments = ["-y", "-i", input.path, "-c:v", "libwebp", "-quality", "\(max(1, 100 - quality))", output.path]
+        let quality = max(1, min(100, Int((settings.imageQuality * 100).rounded())))
+        var args = ["-y", "-i", input.path]
+        switch settings.imageOptions.resize {
+        case .original:
+            break
+        case .longEdge(let edge):
+            let edge = max(edge, 1)
+            args += ["-vf", "scale='if(gt(iw,ih),min(\(edge),iw),-2)':'if(gt(iw,ih),-2,min(\(edge),ih))'"]
+        case .percent(let percent):
+            let percent = max(percent, 1)
+            args += ["-vf", "scale=trunc(iw*\(percent)/100/2)*2:trunc(ih*\(percent)/100/2)*2"]
+        }
+        if !settings.imageOptions.keepMetadata {
+            args += ["-map_metadata", "-1"]
+        }
+        args += ["-c:v", "libwebp", "-quality", "\(quality)", output.path]
+        process.arguments = args
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
