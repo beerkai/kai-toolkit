@@ -132,6 +132,7 @@ enum Snapshot {
         main.makeKeyAndOrderFront(nil)
         pump()
         guard let button = findButton(in: main.contentView, identifier: "kai-open-settings", title: "Ayarlar") else {
+            fputs("snapshot: Ayarlar düğmesi bulunamadı\n", stderr)
             throw CocoaError(.fileReadNoSuchFile)
         }
         button.performClick(nil)
@@ -150,15 +151,18 @@ enum Snapshot {
             }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
+        let titles = NSApp.windows.map { $0.title }.joined(separator: " | ")
+        fputs("snapshot: Ayarlar penceresi açılmadı. pencereler: \(titles)\n", stderr)
         throw CocoaError(.fileReadNoSuchFile)
     }
 
     private static func findButton(in view: NSView?, identifier: String, title: String) -> NSButton? {
         guard let view else { return nil }
         if let button = view as? NSButton {
-            let label = button.title.isEmpty ? (button.attributedTitle.string) : button.title
+            let label = button.title.isEmpty ? button.attributedTitle.string : button.title
             let access = button.accessibilityIdentifier() ?? ""
-            if access == identifier || label == title || label.hasPrefix("Ayarlar") {
+            let spoken = button.accessibilityLabel() ?? ""
+            if access == identifier || spoken == title || label == title || label.hasPrefix("Ayarlar") {
                 return button
             }
         }

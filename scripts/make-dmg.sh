@@ -68,7 +68,15 @@ APPLESCRIPT
   hdiutil detach "$MOUNT" >/dev/null || true
 fi
 
-hdiutil convert "$TMP" -format UDZO -ov -o "$OUT" >/dev/null
+ok=0
+for _ in 1 2 3; do
+  if hdiutil convert "$TMP" -format UDZO -ov -o "$OUT" >/dev/null; then
+    ok=1
+    break
+  fi
+  sleep 3
+done
+[[ "$ok" == 1 ]] || { echo "DMG dönüştürülemedi" >&2; exit 1; }
 rm -f "$TMP"
 rm -rf "$STAGE"
 echo "✅ $OUT"

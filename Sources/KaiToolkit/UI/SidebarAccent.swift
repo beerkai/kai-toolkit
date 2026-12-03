@@ -57,14 +57,18 @@ struct OpenSettingsButton: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        SettingsLink {
+        Button {
+            // SettingsLink'in altındaki NSButton CI'da başlığa göre bulunamadı.
+            // openSettings, macOS 14 Settings sahnesini doğrudan açar.
+            openSettings()
+        } label: {
             Label("Ayarlar", systemImage: "gearshape")
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("kai-open-settings")
+        .accessibilityLabel("Ayarlar")
         .help("Ayarlar (⌘,)")
-        .accessibilityAction { openSettings() }
     }
 }
 
