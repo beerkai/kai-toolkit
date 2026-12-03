@@ -27,7 +27,13 @@ struct ConvertJob: Identifiable {
         self.engine = engine
         let detected = category ?? ConvertCategory.detect(fileExtension: input.pathExtension)
         self.category = detected
-        self.targetID = targetID ?? ConvertCatalog.defaultTargetID(for: detected, webpWritable: true) ?? ""
+        if let targetID {
+            self.targetID = targetID
+        } else if detected == .image {
+            self.targetID = ConvertCatalog.defaultImageChoiceID(sourceExtension: input.pathExtension, webpWritable: true)
+        } else {
+            self.targetID = ConvertCatalog.defaultTargetID(for: detected, webpWritable: true) ?? ""
+        }
     }
 }
 
@@ -56,7 +62,29 @@ final class ConvertModel: ObservableObject {
 
     func setTarget(_ id: UUID, _ targetID: String) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        let job = jobs[index]
+        if job.category == .image {
+            let choice = ConvertCatalog.imageChoices(sourceExtension: job.input.pathExtension, webpWritable: webpAllowed)
+                .first { $0.id == targetID }
+            if choice?.enabled == false {
+                message = choice?.disabledReason ?? "WebP için FFmpeg gerekli"
+                return
+            }
+        }
         jobs[index].targetID = targetID
+        if message == "WebP için FFmpeg gerekli" { message = nil }
+    }
+
+    var showsImageQuality: Bool {
+        jobs.contains { job in
+            guard job.category == .image else { return false }
+            return ConvertCatalog.imageChoices(sourceExtension: job.input.pathExtension, webpWritable: webpAllowed)
+                .first { $0.id == job.targetID }?.usesQuality == true
+        }
+    }
+
+    var webpInstallHint: Bool {
+        !webpAllowed && jobs.contains { $0.category == .image }
     }
 
     private func defaultTarget(for url: URL) -> String? {
@@ -253,7 +281,16 @@ final class ConvertModel: ObservableObject {
     }
 
     private func convertFile(_ id: UUID, job: ConvertJob, directory: URL, settings: AppSettings) async {
-        guard let target = ConvertCatalog.target(id: job.targetID, webpWritable: webpAllowed) else {
+        let imageChoice = job.category == .image
+            ? ConvertCatalog.imageChoices(sourceExtension: job.input.pathExtension, webpWritable: webpAllowed).first { $0.id == job.targetID }
+            : nil
+        guard job.category != .image || imageChoice?.enabled == true else {
+            setFailed(id, imageChoice?.disabledReason ?? "WebP için FFmpeg gerekli")
+            return
+        }
+        guard let target = imageChoice.map({
+            ConvertTarget(id: $0.id, title: $0.title, fileExtension: $0.fileExtension, category: .image, note: $0.disabledReason)
+        }) ?? ConvertCatalog.target(id: job.targetID, webpWritable: webpAllowed) else {
             setFailed(id, "Bu dosya için uygun hedef biçim yok.")
             return
         }
@@ -391,6 +428,8 @@ final class ConvertModel: ObservableObject {
 
 struct ConvertView: View {
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.appAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
     @StateObject private var model: ConvertModel
     @State private var confirmCancel = false
 
@@ -422,10 +461,10 @@ struct ConvertView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 22)
                 KaiMenuPicker(
-                    label: "Hedef format",
-                    helpText: "Çıktı kaynağın yanına, yeni bir adla yazılır.",
+                    label: "Video ayarı",
+                    helpText: outputNote,
                     selection: $model.presetID,
-                    options: TranscodePreset.builtIn.map { KaiChoice(value: $0.id, title: $0.name) }
+                    options: TranscodePreset.builtIn.filter { $0.kind != .audio }.map { KaiChoice(value: $0.id, title: $0.name) }
                 )
                 .frame(maxWidth: 320)
                 .disabled(model.isRunning)
@@ -439,6 +478,19 @@ struct ConvertView: View {
             }
             if model.jobs.contains(where: { $0.category == .image }) {
                 imageOptions
+            }
+            if model.webpInstallHint {
+                HStack(alignment: .center, spacing: 12) {
+                    Text("WebP için FFmpeg gerekli. ImageIO bu Mac'te WebP yazamıyor.")
+                        .foregroundStyle(Theme.label)
+                    Spacer()
+                    KaiButton(title: "FFmpeg'i indir", systemImage: "arrow.down.circle", role: .secondary, helpText: "SHA-256 ile doğrulanır. Kurulunca WebP açılır.") {
+                        model.installFFmpeg()
+                    }
+                    .disabled(model.installing)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: Theme.radiusCard).fill(Theme.statusWarn.opacity(0.12)))
             }
             if model.jobs.contains(where: { $0.category == .document }) {
                 Text(ConvertCatalog.documentLimitNote)
@@ -460,21 +512,40 @@ struct ConvertView: View {
                         Text(job.category.title)
                     }
                     TableColumn("Hedef") { (job: ConvertJob) in
-                        let options = model.targets(for: job)
-                        if options.isEmpty {
-                            Text("—").foregroundStyle(Theme.secondaryLabel)
-                        } else {
+                        if job.category == .image {
+                            let choices = ConvertCatalog.imageChoices(
+                                sourceExtension: job.input.pathExtension,
+                                webpWritable: model.webpAllowed
+                            )
                             Picker("Hedef", selection: Binding(
                                 get: { job.targetID },
                                 set: { model.setTarget(job.id, $0) }
                             )) {
-                                ForEach(options) { target in
-                                    Text(target.title).tag(target.id)
+                                ForEach(choices) { choice in
+                                    Text(choice.title).tag(choice.id).disabled(!choice.enabled)
                                 }
                             }
                             .labelsHidden()
                             .pickerStyle(.menu)
                             .disabled(model.isRunning)
+                            .help(choices.first { $0.id == job.targetID }?.disabledReason ?? "Görsel çıktı formatı")
+                        } else {
+                            let options = model.targets(for: job)
+                            if options.isEmpty {
+                                Text("—").foregroundStyle(Theme.secondaryLabel)
+                            } else {
+                                Picker("Hedef", selection: Binding(
+                                    get: { job.targetID },
+                                    set: { model.setTarget(job.id, $0) }
+                                )) {
+                                    ForEach(options) { target in
+                                        Text(target.title).tag(target.id)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .disabled(model.isRunning)
+                            }
                         }
                     }
                     TableColumn("Motor") { (job: ConvertJob) in
@@ -535,6 +606,23 @@ struct ConvertView: View {
         }
     }
 
+    private var outputNote: String {
+        if let folder = model.sessionFolder {
+            return "Çıktı seçilen klasöre yazılır: \(folder.path). Kaynağın üzerine yazılmaz."
+        }
+        switch settings.outputFolderPolicy {
+        case .besideSource:
+            return "Çıktı, her dosyanın yanındaki Donusturulen klasörüne yeni bir adla yazılır."
+        case .lastChosen:
+            if let path = settings.resolvedOutputFolder()?.path {
+                return "Çıktı seçilen klasöre yazılır: \(path). Kaynağın üzerine yazılmaz."
+            }
+            return "Henüz klasör seçilmedi. Çıktı, kaynağın yanındaki Donusturulen klasörüne yazılır."
+        case .askEachTime:
+            return "Dönüştürmeden önce hedef klasör sorulur. Kaynağın üzerine yazılmaz."
+        }
+    }
+
     private var hasFinished: Bool {
         model.jobs.contains { job in
             if case .waiting = job.state { return false }
@@ -588,6 +676,18 @@ struct ConvertView: View {
                 }
             }
             KaiCheckbox(title: "Metadata'yı koru", helpText: "Kapalıysa konum ve kamera bilgisi yazılmaz.", isOn: $settings.keepImageMetadata)
+            if model.showsImageQuality {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Kalite \(Int((settings.imageQuality * 100).rounded()))")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryLabel)
+                    Slider(value: $settings.imageQuality, in: 0.1...1)
+                        .tint(Theme.accent(accent, scheme))
+                    Text("JPEG ve WebP için. PNG, HEIC ve TIFF sıkıştırma kullanmaz.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryLabel)
+                }
+            }
             if !ImageFileConverter.canWriteWebP() {
                 Text(ToolLocator.ffmpeg == nil
                      ? "WebP yazma bu macOS ImageIO'da yok. FFmpeg kurulursa WebP onunla yazılır."

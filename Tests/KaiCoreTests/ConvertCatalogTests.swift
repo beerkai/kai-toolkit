@@ -21,6 +21,37 @@ final class ConvertCatalogTests: XCTestCase {
         XCTAssertFalse(ConvertCatalog.textutilReads("xlsx"))
     }
 
+    func testImageChoicesExcludeSourceAndKeepWebPVisible() {
+        let png = ConvertCatalog.imageChoices(sourceExtension: "PNG", webpWritable: false)
+        XCTAssertEqual(png.map(\.id), ["image-jpeg", "image-webp", "image-heic", "image-tiff", "image-same"])
+        XCTAssertEqual(png.first { $0.id == "image-jpeg" }?.title, "JPEG")
+        XCTAssertEqual(png.first { $0.id == "image-webp" }?.enabled, false)
+        XCTAssertEqual(png.first { $0.id == "image-webp" }?.disabledReason, "WebP için FFmpeg gerekli")
+        XCTAssertEqual(png.first { $0.id == "image-same" }?.fileExtension, "png")
+        XCTAssertFalse(png.contains { $0.title == "PNG" })
+        XCTAssertTrue(png.allSatisfy { !$0.id.hasPrefix("h264") })
+
+        let jpeg = ConvertCatalog.imageChoices(sourceExtension: "jpeg", webpWritable: true)
+        XCTAssertTrue(jpeg.contains { $0.id == "image-png" && $0.enabled })
+        XCTAssertTrue(jpeg.contains { $0.id == "image-webp" && $0.enabled && $0.usesQuality })
+        XCTAssertFalse(jpeg.contains { $0.title == "JPEG" })
+        XCTAssertEqual(jpeg.first { $0.id == "image-same" }?.usesQuality, true)
+
+        let webp = ConvertCatalog.imageChoices(sourceExtension: "webp", webpWritable: false)
+        XCTAssertEqual(webp.first { $0.id == "image-jpeg" }?.enabled, true)
+        XCTAssertEqual(webp.first { $0.id == "image-same" }?.enabled, false)
+
+        let heic = ConvertCatalog.imageChoices(sourceExtension: "HEIC", webpWritable: true).map(\.id)
+        XCTAssertTrue(heic.contains("image-jpeg"))
+        XCTAssertTrue(heic.contains("image-png"))
+        let tiff = ConvertCatalog.imageChoices(sourceExtension: "tif", webpWritable: true).map(\.title)
+        XCTAssertTrue(tiff.contains("JPEG"))
+        XCTAssertTrue(tiff.contains("PNG"))
+
+        XCTAssertEqual(ConvertCatalog.defaultImageChoiceID(sourceExtension: "png", webpWritable: false), "image-jpeg")
+        XCTAssertEqual(ConvertCatalog.defaultImageChoiceID(sourceExtension: "jpg", webpWritable: false), "image-png")
+    }
+
     func testWebPWriteIsOptional() {
         let hidden = ConvertCatalog.targets(for: .image, webpWritable: false).map(\.id)
         XCTAssertFalse(hidden.contains("image-webp"))

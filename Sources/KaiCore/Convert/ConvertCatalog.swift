@@ -36,6 +36,26 @@ public enum ConvertCategory: String, Codable, CaseIterable, Sendable {
 }
 
 /// Hedef biçim. Yazılabilenler platforma göre süzülür (`webpWritable`).
+public struct ImageOutputChoice: Equatable, Identifiable, Sendable {
+    public var id: String
+    public var title: String
+    public var fileExtension: String
+    public var enabled: Bool
+    public var disabledReason: String?
+    public var usesQuality: Bool
+    public var sameAsSource: Bool
+
+    public init(id: String, title: String, fileExtension: String, enabled: Bool, disabledReason: String?, usesQuality: Bool, sameAsSource: Bool) {
+        self.id = id
+        self.title = title
+        self.fileExtension = fileExtension
+        self.enabled = enabled
+        self.disabledReason = disabledReason
+        self.usesQuality = usesQuality
+        self.sameAsSource = sameAsSource
+    }
+}
+
 public struct ConvertTarget: Equatable, Identifiable, Sendable {
     public var id: String
     public var title: String
@@ -114,6 +134,71 @@ public enum ConvertCatalog {
     /// textutil'in çevirdiği belge biçimleri. PDF ayrıca metinden üretilir.
     public static func documentCanConvert(to targetID: String) -> Bool {
         ["doc-txt", "doc-html", "doc-rtf", "doc-docx", "doc-pdf"].contains(targetID)
+    }
+
+    /// Görsel satırının hedef menüsü. Video ayarı burada yok.
+    /// Kaynak formatı «Aynı format, yeniden boyutlandır» olur.
+    /// WebP yazılamıyorsa satır durur; nedeni `disabledReason`.
+    public static func imageChoices(sourceExtension: String, webpWritable: Bool) -> [ImageOutputChoice] {
+        let source = canonicalImage(sourceExtension)
+        let formats: [(id: String, title: String, ext: String, kind: String, quality: Bool)] = [
+            ("image-jpeg", "JPEG", "jpg", "jpeg", true),
+            ("image-png", "PNG", "png", "png", false),
+            ("image-webp", "WebP", "webp", "webp", true),
+            ("image-heic", "HEIC", "heic", "heic", false),
+            ("image-tiff", "TIFF", "tiff", "tiff", false)
+        ]
+        var choices: [ImageOutputChoice] = []
+        var matched = false
+        for format in formats {
+            let isSource = format.kind == source
+            if isSource { matched = true; continue }
+            let webpBlocked = format.kind == "webp" && !webpWritable
+            choices.append(ImageOutputChoice(
+                id: format.id,
+                title: webpBlocked ? "WebP — FFmpeg gerekli" : format.title,
+                fileExtension: format.ext,
+                enabled: !webpBlocked,
+                disabledReason: webpBlocked ? "WebP için FFmpeg gerekli" : nil,
+                usesQuality: format.quality,
+                sameAsSource: false
+            ))
+        }
+        if matched, let same = formats.first(where: { $0.kind == source }) {
+            let blocked = same.kind == "webp" && !webpWritable
+            choices.append(ImageOutputChoice(
+                id: "image-same",
+                title: "Aynı format, yeniden boyutlandır",
+                fileExtension: same.ext,
+                enabled: !blocked,
+                disabledReason: blocked ? "WebP için FFmpeg gerekli" : nil,
+                usesQuality: same.quality,
+                sameAsSource: true
+            ))
+        }
+        return choices
+    }
+
+    public static func defaultImageChoiceID(sourceExtension: String, webpWritable: Bool) -> String {
+        let choices = imageChoices(sourceExtension: sourceExtension, webpWritable: webpWritable).filter(\.enabled)
+        if canonicalImage(sourceExtension) != "jpeg", choices.contains(where: { $0.id == "image-jpeg" }) {
+            return "image-jpeg"
+        }
+        if canonicalImage(sourceExtension) != "png", choices.contains(where: { $0.id == "image-png" }) {
+            return "image-png"
+        }
+        return choices.first?.id ?? "image-jpeg"
+    }
+
+    public static func canonicalImage(_ ext: String) -> String {
+        switch ext.lowercased() {
+        case "jpg", "jpeg": return "jpeg"
+        case "tif", "tiff": return "tiff"
+        case "heic", "heif": return "heic"
+        case "webp": return "webp"
+        case "png": return "png"
+        default: return ext.lowercased()
+        }
     }
 
     /// Hesap tablosu ve sunum textutil ile açılmaz; LibreOffice gerekir.
