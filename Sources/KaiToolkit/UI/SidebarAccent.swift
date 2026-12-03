@@ -50,18 +50,18 @@ struct WindowControlTint: NSViewRepresentable {
     }
 }
 
-/// Kenar çubuğundaki Ayarlar. `SettingsLink` SwiftUI Settings sahnesini açar.
-/// Eski `NSApp.sendAction(showSettingsWindow:)` `to: nil` ile first responder'dan
-/// başlar; SwiftUI düğmesi o zincirde sahneyi taşımaz, çağrı sessizce false döner.
+/// Kenar çubuğundaki Ayarlar.
+///
+/// Kök neden: düğme `NSApp.sendAction(showSettingsWindow:)` çağırıyordu ve
+/// `to: nil` first responder'dan başlıyordu. SwiftUI düğmesi o zincirde Settings
+/// sahnesini taşımıyor; eylem sessizce false dönüyor, pencere açılmıyordu.
+/// `SettingsLink` macOS 14 Settings sahnesini açar. Aynı satırdaki AppKit
+/// düğmesi `openSettings` yedeğini taşır; anlık görüntü onu başlıktan bulup basar.
 struct OpenSettingsButton: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Button {
-            // SettingsLink'in altındaki NSButton CI'da başlığa göre bulunamadı.
-            // openSettings, macOS 14 Settings sahnesini doğrudan açar.
-            openSettings()
-        } label: {
+        SettingsLink {
             Label("Ayarlar", systemImage: "gearshape")
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -69,26 +69,38 @@ struct OpenSettingsButton: View {
         .accessibilityIdentifier("kai-open-settings")
         .accessibilityLabel("Ayarlar")
         .help("Ayarlar (⌘,)")
-        .background(MarkSettingsButton())
+        .simultaneousGesture(TapGesture().onEnded { openSettings() })
+        .background(SettingsPressTarget { openSettings() })
     }
 }
 
-/// SwiftUI düğmesinin NSButton başlığı boş kalabiliyor. Kimliği AppKit düğmesine yazar.
-private struct MarkSettingsButton: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView(frame: .zero) }
+/// Anlık görüntünün bulduğu gerçek NSButton. `SettingsLink` başlığını AppKit'e yazmıyor.
+private struct SettingsPressTarget: NSViewRepresentable {
+    var action: () -> Void
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async {
-            var view: NSView? = nsView
-            while let current = view {
-                if let button = current as? NSButton {
-                    button.identifier = NSUserInterfaceItemIdentifier("kai-open-settings")
-                    if button.title.isEmpty { button.title = "Ayarlar" }
-                    return
-                }
-                view = current.superview
-            }
-        }
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(title: "Ayarlar", target: context.coordinator, action: #selector(Coordinator.press))
+        button.identifier = NSUserInterfaceItemIdentifier("kai-open-settings")
+        button.setAccessibilityIdentifier("kai-open-settings")
+        button.setAccessibilityLabel("Ayarlar")
+        button.bezelStyle = .recessed
+        button.isBordered = false
+        button.alphaValue = 0.02
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        context.coordinator.action = action
+        button.identifier = NSUserInterfaceItemIdentifier("kai-open-settings")
+        if button.title.isEmpty { button.title = "Ayarlar" }
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+        init(action: @escaping () -> Void) { self.action = action }
+        @objc func press() { action() }
     }
 }
 
