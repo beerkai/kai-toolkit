@@ -205,15 +205,49 @@ enum Snapshot {
         prepare()
         SnapshotDirector.shared.settingsTab = nil
         SnapshotDirector.shared.tool = tool
+        let showQueue = name == "donustur"
+        if showQueue {
+            window.setContentSize(NSSize(width: 1100, height: 980))
+        }
         for dark in [false, true] {
             let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             NSApp.appearance = appearance
             window.appearance = appearance
             try await Task.sleep(nanoseconds: 900_000_000)
             pump()
+            if showQueue { revealQueue(in: window) }
+            pump()
             let suffix = dark ? "-dark" : ""
             try write(window, to: dir.appendingPathComponent("\(name)\(suffix).png"))
         }
+        if showQueue {
+            window.setContentSize(NSSize(width: 1100, height: 740))
+        }
+    }
+
+    /// Dönüştür sayfası kuyruğu alta iter. Görsel satır kadrajda kalsın.
+    private static func revealQueue(in window: NSWindow) {
+        guard let root = window.contentView, let scroll = tallestScroll(in: root), let doc = scroll.documentView else { return }
+        let clip = scroll.contentView
+        let overflow = doc.bounds.height - clip.bounds.height
+        guard overflow > 8 else { return }
+        let y: CGFloat = doc.isFlipped ? overflow : 0
+        clip.scroll(to: NSPoint(x: 0, y: y))
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    private static func tallestScroll(in view: NSView) -> NSScrollView? {
+        var best: NSScrollView?
+        var bestHeight: CGFloat = 0
+        func walk(_ current: NSView) {
+            if let scroll = current as? NSScrollView, let doc = scroll.documentView, doc.bounds.height > bestHeight {
+                bestHeight = doc.bounds.height
+                best = scroll
+            }
+            for child in current.subviews { walk(child) }
+        }
+        walk(view)
+        return best
     }
 
     @MainActor
