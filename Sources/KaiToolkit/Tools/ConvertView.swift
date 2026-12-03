@@ -739,7 +739,15 @@ struct ConvertView: View {
 
     @ViewBuilder
     private func engineBadge(_ job: ConvertJob) -> some View {
-        if let engine = job.engine {
+        if job.category == .image {
+            let ext = job.input.pathExtension.lowercased()
+            let webp = job.targetID == "image-webp" || (job.targetID == "image-same" && ext == "webp")
+            if webp, !ImageFileConverter.canWriteWebP() {
+                StatusBadge(text: model.webpAllowed ? "FFmpeg" : "FFmpeg gerekli", kind: model.webpAllowed ? .neutral : .warn)
+            } else {
+                StatusBadge(text: "ImageIO", kind: .neutral)
+            }
+        } else if let engine = job.engine {
             StatusBadge(text: engine == .apple ? "Apple" : "FFmpeg", kind: .neutral)
         } else {
             switch model.decision(for: job, preference: settings.enginePreference) {

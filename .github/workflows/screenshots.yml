@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   screenshots:
+    # PR başlığında [skip shots] varken runner istemez. macOS kuyruğunda tek yer varken Build'in iptal olmaması için.
+    if: ${{ !contains(github.event.pull_request.title, '[skip shots]') }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
